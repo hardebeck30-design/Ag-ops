@@ -940,8 +940,11 @@ function seedHistoricalDataIfEmpty() {
         summary: `${a.taskType} — ${a.product} @ ${a.rate}`, details: a });
     });
     yields_.forEach(y => {
+      const summary = (y.totalBu != null)
+        ? `Harvested ${y.crop} — ${y.bpa} bu/ac (${y.totalBu.toLocaleString()} bu total)`
+        : `Harvested ${y.crop}${y.pickNum ? ` (pick #${y.pickNum})` : ""} — ${y.cases ? y.cases + " " + y.packType + " · " : ""}${(y.lbs || 0).toLocaleString()} lb to ${y.buyer || "—"}`;
       events.push({ id: uid(), timestamp: y.date + "T16:00:00", type: "yield", field: y.field,
-        summary: `Harvested ${y.crop} — ${y.bpa} bu/ac (${y.totalBu.toLocaleString()} bu total)`, details: y });
+        summary, details: y });
     });
     // Some completed task events
     [
