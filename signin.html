@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<title>AgOps Sign-In</title>
+<meta name="theme-color" content="#0e7490">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="AgOps Sign-In">
+<meta name="mobile-web-app-capable" content="yes">
+
+<!-- PWA manifest (inlined as data URL — workers can "Add to Home Screen" once hosted) -->
+<link rel="manifest" href='data:application/manifest+json,{"name":"AgOps Shift Sign-In","short_name":"AgOps","start_url":".","display":"standalone","background_color":"%230c4a6e","theme_color":"%230e7490","icons":[{"src":"data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 192 192%22><rect width=%22192%22 height=%22192%22 rx=%2240%22 fill=%22%230e7490%22/><text x=%2296%22 y=%22128%22 text-anchor=%22middle%22 font-family=%22Arial%22 font-size=%22120%22 font-weight=%22700%22 fill=%22white%22>A</text></svg>","sizes":"192x192","type":"image/svg+xml"}]}'>
+
+<!-- Apple touch icon (inline SVG) -->
+<link rel="apple-touch-icon" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'><rect width='180' height='180' rx='38' fill='%230e7490'/><text x='90' y='120' text-anchor='middle' font-family='Arial' font-size='110' font-weight='700' fill='white'>A</text></svg>">
+
+<style>
+  :root {
+    --bg: #0c4a6e;
+    --bg-alt: #0e7490;
+    --surface: #ffffff;
+    --text: #111827;
+    --muted: #6b7280;
+    --accent: #16a34a;
+    --warn: #f59e0b;
+    --danger: #dc2626;
+    --border: #e5e7eb;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0;
+    height: 100%; min-height: 100vh;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    background: linear-gradient(180deg, #0c4a6e 0%, #075985 100%);
+    overscroll-behavior: contain;
+    color: var(--text);
+  }
+  body {
+    display: flex; align-items: center; justify-content: center;
+    padding: env(safe-area-inset-top, 0) 0 env(safe-area-inset-bottom, 0);
+  }
+  /* Phone-shaped frame on desktop, full-screen on mobile */
+  .app {
+    width: 100%; max-width: 420px; min-height: 100vh; max-height: 100vh;
+    background: white;
+    display: flex; flex-direction: column;
+    overflow: hidden;
+    position: relative;
+  }
+  @media (min-width: 480px) {
+    body { padding: 30px; min-height: 100vh; }
+    .app {
+      max-height: 800px; min-height: 720px;
+      border-radius: 36px;
+      border: 10px solid #1f2937;
+      box-shadow: 0 30px 80px rgba(0,0,0,0.5);
+    }
+  }
+  header {
+    background: linear-gradient(135deg, var(--bg-alt), var(--bg));
+    color: white;
+    padding: 22px 22px 18px;
+    flex-shrink: 0;
+  }
+  header h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+  header .sub { font-size: 12px; opacity: 0.85; margin-top: 3px; }
+  .gps-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(255,255,255,0.15); color: white;
+    padding: 6px 12px; border-radius: 999px;
+    font-size: 12px; font-weight: 500; margin-top: 12px;
+  }
+  .gps-pill.ok { background: rgba(22,163,74,0.4); }
+  .gps-pill.bad { background: rgba(220,38,38,0.4); }
+  .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: #fbbf24; animation: pulse 1.4s ease-in-out infinite;
+  }
+  .dot.ok  { background: #4ade80; animation: none; }
+  .dot.bad { background: #f87171; animation: none; }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+  main {
+    flex: 1; overflow-y: auto;
+    padding: 22px 22px 30px;
+    -webkit-overflow-scrolling: touch;
+  }
+  h2 { margin: 0 0 6px; font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
+  .lead { color: var(--muted); font-size: 14px; margin: 0 0 18px; line-height: 1.4; }
+
+  /* Worker buttons */
+  .worker-btn {
+    display: flex; align-items: center; gap: 14px;
+    width: 100%; padding: 16px;
+    background: white; border: 1px solid var(--border); border-radius: 14px;
+    font-size: 16px; font-weight: 600; text-align: left;
+    cursor: pointer; transition: all 0.12s;
+    margin-bottom: 8px; color: var(--text);
+    -webkit-appearance: none;
+  }
+  .worker-btn:active { transform: scale(0.98); background: #f0f9ff; border-color: var(--bg-alt); }
+  .worker-btn .role { font-weight: 400; font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .avatar {
+    width: 42px; height: 42px; border-radius: 50%;
+    background: linear-gradient(135deg, var(--bg-alt), var(--bg));
+    color: white; font-weight: 700; display: grid; place-items: center;
+    font-size: 14px; flex-shrink: 0;
+  }
+  .signed-pill {
+    background: #d1fae5; color: #065f46;
+    font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 999px;
+    margin-left: auto;
+  }
+
+  /* Attestation */
+  .attest {
+    display: flex; align-items: flex-start; gap: 14px;
+    padding: 14px;
+    border: 2px solid var(--border); border-radius: 14px;
+    cursor: pointer; transition: all 0.12s;
+    margin-bottom: 10px;
+  }
+  .attest:active { transform: scale(0.99); }
+  .attest.checked { border-color: var(--accent); background: #f0fdf4; }
+  .checkbox {
+    width: 28px; height: 28px; border: 2px solid var(--border);
+    border-radius: 8px; flex-shrink: 0;
+    display: grid; place-items: center;
+    font-size: 16px; font-weight: 700; color: white;
+    transition: all 0.12s;
+  }
+  .attest.checked .checkbox { background: var(--accent); border-color: var(--accent); }
+  .attest .lbl-main { font-size: 15px; font-weight: 600; line-height: 1.3; }
+  .attest .lbl-sub  { font-size: 12px; color: var(--muted); margin-top: 3px; line-height: 1.4; }
+
+  /* Field chips */
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 8px; }
+  .chip {
+    padding: 10px 16px;
+    background: white; border: 2px solid var(--border); border-radius: 999px;
+    font-size: 13px; font-weight: 500; cursor: pointer;
+    transition: all 0.12s; color: var(--text);
+    -webkit-appearance: none;
+  }
+  .chip:active { transform: scale(0.95); }
+  .chip.selected { background: var(--bg-alt); color: white; border-color: var(--bg-alt); }
+
+  /* Big buttons */
+  .big-btn {
+    display: block; width: 100%;
+    background: linear-gradient(135deg, var(--bg-alt), var(--bg));
+    color: white; border: 0; border-radius: 14px;
+    padding: 18px; margin-top: 18px;
+    font-size: 17px; font-weight: 700;
+    cursor: pointer; transition: all 0.12s;
+    -webkit-appearance: none;
+  }
+  .big-btn:active { transform: scale(0.98); }
+  .big-btn:disabled {
+    background: #d1d5db; color: #6b7280; cursor: not-allowed;
+  }
+  .big-btn:disabled:active { transform: none; }
+  .ghost-btn {
+    background: none; border: 0; color: var(--bg-alt);
+    font-size: 14px; font-weight: 600; cursor: pointer;
+    padding: 12px; margin-top: 4px; width: 100%;
+    -webkit-appearance: none;
+  }
+  .back-btn {
+    background: none; border: 0; color: var(--muted);
+    font-size: 14px; font-weight: 500; cursor: pointer;
+    padding: 8px 0; margin-bottom: 8px;
+    -webkit-appearance: none;
+  }
+
+  /* Status screens */
+  .status-card {
+    text-align: center; padding: 28px 16px;
+  }
+  .status-icon {
+    width: 88px; height: 88px; margin: 0 auto 18px;
+    border-radius: 50%; display: grid; place-items: center;
+    font-size: 44px; font-weight: 700;
+  }
+  .status-icon.ok    { background: var(--accent); color: white; }
+  .status-icon.warn  { background: var(--warn); color: white; }
+  .status-icon.bad   { background: var(--danger); color: white; }
+  .status-icon.spin  { background: #f0f9ff; color: var(--bg-alt); }
+  .status-icon.spin svg { animation: rotate 1.4s linear infinite; }
+  @keyframes rotate { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  .status-card h2 { font-size: 22px; margin-bottom: 8px; }
+  .status-card p { color: var(--muted); font-size: 14px; line-height: 1.5; margin: 6px 0; }
+
+  /* Location list */
+  .loc-list {
+    margin: 16px 0; text-align: left;
+    border: 1px solid var(--border); border-radius: 12px;
+    overflow: hidden;
+  }
+  .loc-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--border);
+    font-size: 14px;
+  }
+  .loc-row:last-child { border-bottom: 0; }
+  .loc-row .name { font-weight: 600; }
+  .loc-row .type { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .loc-row .dist {
+    font-variant-numeric: tabular-nums; font-weight: 600;
+    font-size: 13px;
+  }
+  .loc-row.in-range { background: #f0fdf4; }
+  .loc-row.in-range .dist { color: var(--accent); }
+  .loc-row.in-range::after { content: "✓"; color: var(--accent); margin-left: 8px; font-weight: 700; }
+
+  /* Demo mode banner */
+  .demo-banner {
+    background: #fef3c7; color: #92400e;
+    padding: 10px 14px; font-size: 12px;
+    text-align: center; font-weight: 500;
+    border-bottom: 1px solid #fde68a;
+  }
+
+  /* Install prompt */
+  .install-banner {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    background: var(--bg); color: white;
+    padding: 14px 20px;
+    display: none;
+    align-items: center; justify-content: space-between;
+    box-shadow: 0 -4px 20px rgba(0,0,0,0.3);
+    z-index: 100;
+  }
+  .install-banner.show { display: flex; }
+  .install-banner button {
+    background: white; color: var(--bg);
+    border: 0; padding: 8px 16px; border-radius: 8px;
+    font-weight: 700; cursor: pointer;
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <header>
+    <h1>AgOps · Shift Sign-In</h1>
+    <div class="sub" id="sub-time">—</div>
+    <div class="gps-pill" id="gps-pill"><span class="dot" id="dot"></span> <span id="gps-label">Locating…</span></div>
+  </header>
+  <main id="main"></main>
+</div>
+
+<div class="install-banner" id="install-banner">
+  <span>Add this to your phone's home screen for one-tap access.</span>
+  <button id="install-btn">Install</button>
+</div>
+
+<script>
+/* ============================================================
+   APPROVED WORKSITES — coordinates + radius (meters)
+   In production these would be admin-editable on the dashboard.
+   ============================================================ */
+const SITES = [
+  // Fields (from main dashboard's FIELD_MAP_DATA)
+  { id: "field-a", name: "Field A",        type: "Field · Corn",        lat: 42.0312, lon: -93.6249, radius: 250 },
+  { id: "field-b", name: "Field B",        type: "Field · Soybeans",    lat: 42.0341, lon: -93.6298, radius: 250 },
+  { id: "field-c", name: "Field C",        type: "Field · Corn",        lat: 42.0289, lon: -93.6184, radius: 250 },
+  { id: "field-d", name: "Field D",        type: "Field · Corn",        lat: 42.0367, lon: -93.6321, radius: 250 },
+  { id: "field-e", name: "Field E",        type: "Field · Soybeans",    lat: 42.0276, lon: -93.6147, radius: 250 },
+  { id: "field-f", name: "Field F",        type: "Field · Tomatoes",    lat: 42.0258, lon: -93.6088, radius: 200 },
+  { id: "field-g", name: "Field G",        type: "Field · Peppers",     lat: 42.0271, lon: -93.6071, radius: 200 },
+  { id: "field-h", name: "Field H",        type: "Field · Watermelons", lat: 42.0234, lon: -93.6045, radius: 250 },
+  // Buildings
+  { id: "packhouse", name: "Pack-house",   type: "Building",            lat: 42.0264, lon: -93.6098, radius: 75 },
+  { id: "shop",      name: "Shop / yard",  type: "Building",            lat: 42.0301, lon: -93.6210, radius: 100 },
+  { id: "office",    name: "Farm office",  type: "Building",            lat: 42.0298, lon: -93.6222, radius: 50 }
+];
+
+/* Workers (would come from server in production) */
+const WORKERS = [
+  { id: "w1", name: "M. Reyes",  role: "Operator / applicator" },
+  { id: "w2", name: "L. Ortega", role: "Produce field lead / packer" },
+  { id: "w3", name: "K. Bauer",  role: "Operator" },
+  { id: "w4", name: "J. Vance",  role: "Sprayer operator / applicator" },
+  { id: "w5", name: "D. Park",   role: "Cooler / logistics" },
+  { id: "w6", name: "T. Owens",  role: "Combine operator" }
+];
+
+const ATTESTATION_ITEMS = [
+  { key: "handwashed",     main: "I washed my hands",            sub: "After restroom, eating, smoking, or touching anything dirty" },
+  { key: "healthy",        main: "I'm healthy and free of symptoms", sub: "No diarrhea, vomiting, jaundice, sore throat with fever, or open infected wounds" },
+  { key: "cleanClothing",  main: "I have clean outer clothing",  sub: "And hair is restrained if working in pack-house or harvest" },
+  { key: "noJewelry",      main: "I removed loose jewelry",      sub: "Rings, bracelets, dangly earrings — anything that could fall into product" },
+  { key: "woundsCovered",  main: "Any cuts or wounds are covered", sub: "Bandages plus a glove if on hands" }
+];
+
+/* ============================================================
+   STATE
+   ============================================================ */
+let state = {
+  step: "locating",             // locating | atSite | offSite | denied | pickWorker | attest | fields | done | error
+  position: null,                // {lat, lon, accuracy}
+  inRangeSites: [],              // sites within radius
+  nearestSite: null,             // closest site (in or out of range)
+  worker: null,
+  attestation: {},
+  fields: [],
+  demoMode: false                // bypass geofence (prototype)
+};
+
+const SIGNINS_KEY = "agops_signin_app_v1";
+function loadSignins() {
+  try { return JSON.parse(localStorage.getItem(SIGNINS_KEY) || "[]"); }
+  catch { return []; }
+}
+function saveSignins(list) {
+  try { localStorage.setItem(SIGNINS_KEY, JSON.stringify(list)); } catch {}
+}
+
+/* Haversine distance in meters */
+function distM(lat1, lon1, lat2, lon2) {
+  const R = 6371000;
+  const toRad = d => d * Math.PI / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a = Math.sin(dLat/2) ** 2 +
+            Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon/2) ** 2;
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+function fmtDist(m) {
+  if (m < 1000) return Math.round(m) + " m";
+  return (m / 1000).toFixed(2) + " km";
+}
+
+function evaluateLocation() {
+  if (!state.position) return;
+  const measured = SITES.map(s => ({
+    ...s, distance: distM(state.position.lat, state.position.lon, s.lat, s.lon)
+  })).sort((a, b) => a.distance - b.distance);
+  state.inRangeSites = measured.filter(s => s.distance <= s.radius);
+  state.nearestSite = measured[0];
+  state.step = state.inRangeSites.length > 0 ? "atSite" : "offSite";
+  render();
+}
+
+/* ============================================================
+   GPS
+   ============================================================ */
+function startLocating() {
+  state.step = "locating";
+  render();
+  if (!navigator.geolocation) {
+    state.step = "error";
+    state.errorMsg = "This device doesn't support location services.";
+    render();
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      state.position = {
+        lat: pos.coords.latitude,
+        lon: pos.coords.longitude,
+        accuracy: pos.coords.accuracy
+      };
+      evaluateLocation();
+    },
+    err => {
+      if (err.code === 1) state.step = "denied";        // permission denied
+      else if (err.code === 2) state.step = "error";     // position unavailable
+      else if (err.code === 3) state.step = "error";     // timeout
+      state.errorMsg = err.message || "Couldn't get location.";
+      render();
+    },
+    { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 }
+  );
+}
+
+/* ============================================================
+   RENDER
+   ============================================================ */
+const main = document.getElementById("main");
+const subTime = document.getElementById("sub-time");
+const gpsPill = document.getElementById("gps-pill");
+const gpsLabel = document.getElementById("gps-label");
+const dot = document.getElementById("dot");
+
+function setHeader() {
+  subTime.textContent = new Date().toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  if (state.demoMode) {
+    gpsPill.className = "gps-pill"; dot.className = "dot ok";
+    gpsLabel.textContent = "Demo mode — geofence bypassed";
+  } else if (state.step === "locating") {
+    gpsPill.className = "gps-pill"; dot.className = "dot";
+    gpsLabel.textContent = "Locating…";
+  } else if (state.step === "atSite" || (state.step !== "offSite" && state.position && state.inRangeSites.length)) {
+    gpsPill.className = "gps-pill ok"; dot.className = "dot ok";
+    const site = state.inRangeSites[0];
+    gpsLabel.textContent = "At " + (site ? site.name : "approved site");
+  } else if (state.step === "offSite" || state.step === "denied" || state.step === "error") {
+    gpsPill.className = "gps-pill bad"; dot.className = "dot bad";
+    gpsLabel.textContent = state.step === "denied" ? "Location blocked" :
+                          state.step === "error" ? "Can't get location" : "Not at a worksite";
+  } else if (state.position) {
+    gpsPill.className = "gps-pill ok"; dot.className = "dot ok";
+    gpsLabel.textContent = "Location confirmed";
+  }
+}
+
+function render() {
+  setHeader();
+  const stepFn = ({
+    locating: renderLocating,
+    atSite: renderAtSite,
+    offSite: renderOffSite,
+    denied: renderDenied,
+    error: renderError,
+    pickWorker: renderPickWorker,
+    attest: renderAttest,
+    fields: renderFields,
+    done: renderDone
+  })[state.step] || renderError;
+  main.innerHTML = stepFn();
+  // Attach listeners for the step
+  const wire = ({
+    atSite: wireAtSite,
+    offSite: wireOffSite,
+    denied: wireDenied,
+    error: wireError,
+    pickWorker: wirePickWorker,
+    attest: wireAttest,
+    fields: wireFields,
+    done: wireDone
+  })[state.step];
+  if (wire) wire();
+}
+
+function renderLocating() {
+  return `
+    <div class="status-card">
+      <div class="status-icon spin">
+        <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+          <path d="M21 12a9 9 0 1 1-6.2-8.55"/>
+        </svg>
+      </div>
+      <h2>Checking your location…</h2>
+      <p>We need to confirm you're at an approved worksite before signing you in. Please allow location access if prompted.</p>
+    </div>
+  `;
+}
+
+function renderAtSite() {
+  const site = state.inRangeSites[0];
+  return `
+    <div class="status-card">
+      <div class="status-icon ok">📍</div>
+      <h2>You're at ${site.name}</h2>
+      <p>${site.type} · ${fmtDist(site.distance)} from center · GPS accurate to ±${Math.round(state.position.accuracy)}m</p>
+    </div>
+    <button class="big-btn" id="continue-btn">Continue to sign-in</button>
+    <button class="ghost-btn" id="recheck-btn">Re-check location</button>
+  `;
+}
+function wireAtSite() {
+  document.getElementById("continue-btn").addEventListener("click", () => {
+    state.step = "pickWorker"; render();
+  });
+  document.getElementById("recheck-btn").addEventListener("click", startLocating);
+}
+
+function renderOffSite() {
+  const list = SITES.map(s => ({
+    ...s, distance: distM(state.position.lat, state.position.lon, s.lat, s.lon)
+  })).sort((a, b) => a.distance - b.distance);
+  return `
+    <div class="status-card">
+      <div class="status-icon bad">🚫</div>
+      <h2>You're not at a worksite</h2>
+      <p>You must be physically at one of the approved locations below to clock in. Closest site: <strong>${state.nearestSite.name}</strong> — ${fmtDist(state.nearestSite.distance)} away.</p>
+    </div>
+    <div class="loc-list">
+      ${list.slice(0, 6).map(s => `
+        <div class="loc-row ${s.distance <= s.radius ? "in-range" : ""}">
+          <div>
+            <div class="name">${s.name}</div>
+            <div class="type">${s.type} · ${s.radius}m radius</div>
+          </div>
+          <div class="dist">${fmtDist(s.distance)}</div>
+        </div>
+      `).join("")}
+    </div>
+    <button class="big-btn" id="recheck-btn">Re-check location</button>
+    <button class="ghost-btn" id="demo-btn">Use demo mode (skip geofence)</button>
+  `;
+}
+function wireOffSite() {
+  document.getElementById("recheck-btn").addEventListener("click", startLocating);
+  document.getElementById("demo-btn").addEventListener("click", () => enableDemoMode());
+}
+
+function renderDenied() {
+  return `
+    <div class="status-card">
+      <div class="status-icon warn">📍</div>
+      <h2>Location access needed</h2>
+      <p>To clock in, this app needs to confirm you're at a worksite. Please enable location for this app in your browser settings, then try again.</p>
+      <p style="font-size:12px;margin-top:14px">On iPhone: Settings → Safari → Location · On Android: tap the lock icon next to the URL → Permissions → Location</p>
+    </div>
+    <button class="big-btn" id="retry-btn">Try again</button>
+    <button class="ghost-btn" id="demo-btn">Use demo mode (skip geofence)</button>
+  `;
+}
+function wireDenied() {
+  document.getElementById("retry-btn").addEventListener("click", startLocating);
+  document.getElementById("demo-btn").addEventListener("click", () => enableDemoMode());
+}
+
+function renderError() {
+  return `
+    <div class="status-card">
+      <div class="status-icon bad">⚠</div>
+      <h2>Location unavailable</h2>
+      <p>${state.errorMsg || "Couldn't determine your location."}</p>
+    </div>
+    <button class="big-btn" id="retry-btn">Try again</button>
+    <button class="ghost-btn" id="demo-btn">Use demo mode (skip geofence)</button>
+  `;
+}
+function wireError() { wireDenied(); }
+
+function enableDemoMode() {
+  state.demoMode = true;
+  state.inRangeSites = [SITES[0]];
+  state.nearestSite = SITES[0];
+  state.position = state.position || { lat: SITES[0].lat, lon: SITES[0].lon, accuracy: 1 };
+  state.step = "pickWorker";
+  render();
+}
+
+function renderPickWorker() {
+  const today = new Date().toISOString().slice(0, 10);
+  const signins = loadSignins();
+  const signedToday = new Set(signins.filter(s => s.timestamp.startsWith(today)).map(s => s.workerId));
+  return `
+    <button class="back-btn" id="back-btn">← ${state.demoMode ? "Exit demo" : "Re-check location"}</button>
+    <h2>Who's signing in?</h2>
+    <p class="lead">Tap your name to start your shift${state.demoMode ? " (demo)" : " at " + state.inRangeSites[0].name}.</p>
+    ${WORKERS.map(w => {
+      const initials = w.name.split(" ").map(n => n[0]).join("").slice(0, 2);
+      const already = signedToday.has(w.id);
+      return `
+        <button class="worker-btn" data-w="${w.id}" ${already ? "style=\"opacity:0.55\"" : ""}>
+          <div class="avatar">${initials}</div>
+          <div style="flex:1">
+            <div>${w.name}</div>
+            <div class="role">${w.role}</div>
+          </div>
+          ${already ? `<span class="signed-pill">SIGNED IN</span>` : ""}
+        </button>
+      `;
+    }).join("")}
+  `;
+}
+function wirePickWorker() {
+  document.getElementById("back-btn").addEventListener("click", () => {
+    if (state.demoMode) { state.demoMode = false; startLocating(); }
+    else startLocating();
+  });
+  main.querySelectorAll("[data-w]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      state.worker = WORKERS.find(w => w.id === btn.dataset.w);
+      state.attestation = {};
+      state.step = "attest";
+      render();
+    });
+  });
+}
+
+function renderAttest() {
+  const allChecked = ATTESTATION_ITEMS.every(i => state.attestation[i.key]);
+  return `
+    <button class="back-btn" id="back-btn">← Back</button>
+    <h2>Hi ${state.worker.name.split(" ").slice(-1)[0]}</h2>
+    <p class="lead">Quick health &amp; hygiene check. All five required by FSMA Subpart D.</p>
+    ${ATTESTATION_ITEMS.map(item => {
+      const c = state.attestation[item.key];
+      return `
+        <div class="attest ${c ? "checked" : ""}" data-key="${item.key}">
+          <div class="checkbox">${c ? "✓" : ""}</div>
+          <div style="flex:1">
+            <div class="lbl-main">${item.main}</div>
+            <div class="lbl-sub">${item.sub}</div>
+          </div>
+        </div>
+      `;
+    }).join("")}
+    <button class="big-btn" id="next-btn" ${allChecked ? "" : "disabled"}>Continue →</button>
+  `;
+}
+function wireAttest() {
+  document.getElementById("back-btn").addEventListener("click", () => {
+    state.step = "pickWorker"; render();
+  });
+  main.querySelectorAll("[data-key]").forEach(el => {
+    el.addEventListener("click", () => {
+      const k = el.dataset.key;
+      state.attestation[k] = !state.attestation[k];
+      render();
+    });
+  });
+  document.getElementById("next-btn").addEventListener("click", () => {
+    if (ATTESTATION_ITEMS.every(i => state.attestation[i.key])) {
+      // Pre-select the site we're at
+      state.fields = state.inRangeSites.filter(s => s.id.startsWith("field-")).map(s => s.name);
+      state.step = "fields";
+      render();
+    }
+  });
+}
+
+function renderFields() {
+  const fields = SITES.filter(s => s.id.startsWith("field-"));
+  return `
+    <button class="back-btn" id="back-btn">← Back</button>
+    <h2>Where will you be working?</h2>
+    <p class="lead">Tap any field(s). Used for traceability if a recall happens.</p>
+    <div class="chips">
+      ${fields.map(f => {
+        const sel = state.fields.includes(f.name);
+        return `<div class="chip ${sel ? "selected" : ""}" data-f="${f.name}">${f.name} · ${f.type.replace("Field · ","")}</div>`;
+      }).join("")}
+    </div>
+    <button class="big-btn" id="finish-btn">Sign in for shift</button>
+    <button class="ghost-btn" id="skip-btn">Skip — pack-house / shop / office today</button>
+  `;
+}
+function wireFields() {
+  document.getElementById("back-btn").addEventListener("click", () => {
+    state.step = "attest"; render();
+  });
+  main.querySelectorAll("[data-f]").forEach(chip => {
+    chip.addEventListener("click", () => {
+      const f = chip.dataset.f;
+      if (state.fields.includes(f)) state.fields = state.fields.filter(x => x !== f);
+      else state.fields.push(f);
+      render();
+    });
+  });
+  document.getElementById("finish-btn").addEventListener("click", completeSignIn);
+  document.getElementById("skip-btn").addEventListener("click", () => {
+    state.fields = [];
+    completeSignIn();
+  });
+}
+
+function completeSignIn() {
+  const rec = {
+    id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+    timestamp: new Date().toISOString(),
+    workerId: state.worker.id,
+    workerName: state.worker.name,
+    site: state.inRangeSites[0] ? state.inRangeSites[0].name : (state.demoMode ? "DEMO" : "—"),
+    siteId: state.inRangeSites[0] ? state.inRangeSites[0].id : null,
+    location: state.position
+      ? { lat: +state.position.lat.toFixed(6), lon: +state.position.lon.toFixed(6), accuracy: Math.round(state.position.accuracy) }
+      : null,
+    attestation: { ...state.attestation },
+    fields: [...state.fields],
+    demoMode: state.demoMode || false
+  };
+  const list = loadSignins();
+  list.unshift(rec);
+  saveSignins(list);
+  state.step = "done";
+  render();
+}
+
+function renderDone() {
+  return `
+    <div class="status-card">
+      <div class="status-icon ok">✓</div>
+      <h2>Signed in!</h2>
+      <p>Have a safe shift, <strong>${state.worker.name}</strong>.</p>
+      <p style="font-size:12px;margin-top:10px">
+        ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+        · ${state.inRangeSites[0] ? state.inRangeSites[0].name : (state.demoMode ? "Demo mode" : "—")}
+        ${state.fields.length ? "<br>Fields: " + state.fields.join(", ") : ""}
+      </p>
+    </div>
+    <button class="big-btn" id="another-btn">Sign in another worker</button>
+    <button class="ghost-btn" id="close-btn">Close</button>
+  `;
+}
+function wireDone() {
+  document.getElementById("another-btn").addEventListener("click", () => {
+    state.worker = null; state.attestation = {}; state.fields = [];
+    state.step = "pickWorker"; render();
+  });
+  document.getElementById("close-btn").addEventListener("click", () => {
+    // For PWA install on mobile, attempting close just resets
+    state.worker = null; state.attestation = {}; state.fields = [];
+    if (state.demoMode) state.step = "pickWorker";
+    else startLocating();
+    render();
+  });
+}
+
+/* ============================================================
+   PWA install prompt (Chrome/Edge/Android)
+   ============================================================ */
+let deferredInstallPrompt = null;
+window.addEventListener("beforeinstallprompt", e => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  document.getElementById("install-banner").classList.add("show");
+});
+document.getElementById("install-btn").addEventListener("click", async () => {
+  if (!deferredInstallPrompt) return;
+  deferredInstallPrompt.prompt();
+  await deferredInstallPrompt.userChoice;
+  deferredInstallPrompt = null;
+  document.getElementById("install-banner").classList.remove("show");
+});
+
+/* ============================================================
+   GO
+   ============================================================ */
+startLocating();
+setInterval(setHeader, 30000);
+</script>
+
+</body>
+</html>

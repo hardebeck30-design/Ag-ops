@@ -1,0 +1,2950 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AgOps — Field Operations Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #f6f7f9; --surface: #ffffff; --border: #e5e7eb;
+    --text: #111827; --muted: #6b7280;
+    --accent: #16a34a; --accent-dark: #15803d;
+    --jd-green: #367c2b; --jd-yellow: #ffde00;
+    --case-red: #c8102e; --qb-green: #2ca01c;
+    --warn: #f59e0b; --danger: #dc2626; --info: #2563eb;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased;
+  }
+  header {
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    padding: 16px 32px; display: flex; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; gap: 12px;
+  }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; }
+  .logo-mark {
+    width: 32px; height: 32px; border-radius: 8px;
+    background: var(--accent); display: grid; place-items: center;
+    color: white; font-weight: 800;
+  }
+  nav { display: flex; gap: 4px; flex-wrap: wrap; }
+  .tab {
+    background: transparent; border: 0; padding: 8px 16px; border-radius: 8px;
+    font-size: 14px; cursor: pointer; color: var(--muted); font-weight: 500;
+  }
+  .tab:hover { background: var(--bg); color: var(--text); }
+  .tab.active { background: var(--text); color: white; }
+  main { max-width: 1280px; margin: 0 auto; padding: 24px 32px; }
+  .panel { display: none; }
+  .panel.active { display: block; }
+  .panel-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 20px; flex-wrap: wrap; gap: 10px;
+  }
+  .panel-header h2 { margin: 0; font-size: 22px; }
+  .panel-header p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 16px; padding: 18px;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  .card:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.06); }
+  .card .field-name { font-size: 18px; font-weight: 600; margin-bottom: 4px; }
+  .card .meta { font-size: 13px; color: var(--muted); margin: 2px 0; }
+
+  .badge { display: inline-block; font-size: 12px; font-weight: 500; padding: 4px 10px; border-radius: 999px; margin-top: 6px; }
+  .badge-not-started { background: #f3f4f6; color: #374151; }
+  .badge-in-progress { background: #fef3c7; color: #92400e; }
+  .badge-paused { background: #dbeafe; color: #1e40af; }
+  .badge-completed { background: #d1fae5; color: #065f46; }
+  .warn-chip { display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; margin-left: 6px;
+    background: #fee2e2; color: #991b1b; font-size: 12px; font-weight: 500; padding: 4px 10px; border-radius: 999px; }
+  .caution-chip { display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; margin-left: 6px;
+    background: #fef3c7; color: #92400e; font-size: 12px; font-weight: 500; padding: 4px 10px; border-radius: 999px; }
+
+  .actions { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+  .btn {
+    border: 1px solid var(--border); background: white; color: var(--text);
+    padding: 6px 14px; border-radius: 8px; font-size: 13px; cursor: pointer; font-weight: 500;
+  }
+  .btn:hover { background: var(--bg); }
+  .btn-primary { background: var(--text); color: white; border-color: var(--text); }
+  .btn-primary:hover { background: #000; }
+  .btn-success { background: var(--accent); color: white; border-color: var(--accent); }
+  .btn-success:hover { background: var(--accent-dark); }
+  .btn-qb { background: var(--qb-green); color: white; border-color: var(--qb-green); }
+  .btn-qb:hover { background: #228015; }
+  .btn-danger { background: var(--danger); color: white; border-color: var(--danger); }
+  .btn-danger:hover { background: #b91c1c; }
+
+  /* Machine Fleet */
+  .brand-section { margin-bottom: 32px; }
+  .brand-header { display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 20px; border-radius: 12px; color: white; margin-bottom: 14px; flex-wrap: wrap; gap: 10px; }
+  .brand-header.jd { background: var(--jd-green); border-bottom: 4px solid var(--jd-yellow); }
+  .brand-header.case { background: var(--case-red); border-bottom: 4px solid white; }
+  .brand-header h3 { margin: 0; font-size: 18px; }
+  .brand-header .conn-status { font-size: 13px; opacity: 0.9; }
+  .machine-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+  .machine-card.offline { opacity: 0.55; }
+  .machine-header { display: flex; justify-content: space-between; align-items: start; margin-bottom: 10px; }
+  .machine-name { font-weight: 600; font-size: 15px; }
+  .machine-state { font-size: 11px; padding: 3px 8px; border-radius: 999px; font-weight: 500; }
+  .state-running { background: #d1fae5; color: #065f46; }
+  .state-idle { background: #fef3c7; color: #92400e; }
+  .state-offline { background: #f3f4f6; color: #6b7280; }
+  .machine-meta { font-size: 12px; color: var(--muted); margin: 3px 0; }
+  .stat-row { margin-top: 10px; }
+  .stat-label { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 3px; }
+  .bar { height: 6px; background: #e5e7eb; border-radius: 999px; overflow: hidden; }
+  .bar-fill { height: 100%; transition: width 0.4s ease; }
+  .bar-good { background: #16a34a; }
+  .bar-warn { background: #f59e0b; }
+  .bar-bad { background: #dc2626; }
+  .api-note { margin-top: 24px; padding: 14px 18px; background: #eff6ff; border: 1px solid #bfdbfe;
+    border-radius: 10px; font-size: 13px; color: #1e3a8a; }
+  .api-note a { color: #1d4ed8; }
+
+  /* QuickBooks */
+  .qb-header { display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 20px; border-radius: 12px; background: var(--qb-green); color: white;
+    margin-bottom: 18px; flex-wrap: wrap; gap: 10px; }
+  .qb-header h3 { margin: 0; font-size: 18px; }
+  .qb-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 18px; }
+  .qb-stat { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+  .qb-stat .label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+  .qb-stat .value { font-size: 22px; font-weight: 700; margin-top: 4px; }
+  .qb-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 800px) { .qb-grid { grid-template-columns: 1fr; } .qb-stats { grid-template-columns: 1fr; } }
+  .qb-section { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+  .qb-section h4 { margin: 0 0 10px; font-size: 14px; }
+  .qb-row { display: flex; justify-content: space-between; align-items: center;
+    padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+  .qb-row:last-child { border-bottom: 0; }
+  .qb-row .who { font-weight: 500; }
+  .qb-row .when { font-size: 12px; color: var(--muted); }
+  .qb-row .amt { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .amt-pos { color: var(--text); }
+  .amt-neg { color: var(--danger); }
+  .qb-status { font-size: 11px; padding: 2px 8px; border-radius: 999px; margin-left: 8px; }
+  .qb-status.open { background: #fef3c7; color: #92400e; }
+  .qb-status.paid { background: #d1fae5; color: #065f46; }
+  .qb-status.overdue { background: #fee2e2; color: #991b1b; }
+  .activity-log { background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 16px; margin-top: 16px; max-height: 240px; overflow-y: auto; }
+  .log-entry { font-size: 13px; padding: 6px 0; border-bottom: 1px dashed var(--border); display: flex; gap: 10px; }
+  .log-entry:last-child { border-bottom: 0; }
+  .log-time { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 64px; }
+  .log-arrow { font-weight: 600; color: var(--qb-green); }
+
+  /* Weather */
+  .weather-header { display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 20px; border-radius: 12px;
+    background: linear-gradient(135deg, #0ea5e9, #2563eb); color: white;
+    margin-bottom: 18px; flex-wrap: wrap; gap: 10px; }
+  .weather-header h3 { margin: 0; font-size: 18px; }
+  .weather-header .summary { font-size: 13px; opacity: 0.95; }
+  .weather-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 18px; }
+  .weather-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .weather-field { font-size: 16px; font-weight: 600; }
+  .weather-temp { font-size: 28px; font-weight: 700; line-height: 1; }
+  .weather-cond { font-size: 13px; color: var(--muted); }
+  .weather-icon { font-size: 32px; line-height: 1; }
+  .weather-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 10px 0; font-size: 13px; }
+  .weather-stats div { padding: 6px 0; }
+  .weather-stats .lbl { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .weather-stats .val { font-weight: 600; }
+  .spray-indicator { display: flex; align-items: center; gap: 6px; padding: 8px 10px;
+    border-radius: 8px; font-size: 12px; font-weight: 500; margin-top: 6px; }
+  .spray-good { background: #d1fae5; color: #065f46; }
+  .spray-caution { background: #fef3c7; color: #92400e; }
+  .spray-unsafe { background: #fee2e2; color: #991b1b; }
+  .forecast { display: flex; gap: 6px; margin-top: 12px; border-top: 1px solid var(--border); padding-top: 10px; }
+  .forecast-day { flex: 1; text-align: center; padding: 8px 4px; border-radius: 8px; background: var(--bg); font-size: 11px; }
+  .forecast-day .d { color: var(--muted); margin-bottom: 2px; }
+  .forecast-day .i { font-size: 18px; line-height: 1; }
+  .forecast-day .t { font-weight: 600; margin-top: 2px; }
+
+  /* Reports */
+  .kpi-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
+  @media (max-width: 800px) { .kpi-row { grid-template-columns: repeat(2, 1fr); } }
+  .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+  .kpi .label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+  .kpi .value { font-size: 24px; font-weight: 700; margin-top: 4px; }
+  .kpi .trend { font-size: 12px; margin-top: 4px; }
+  .trend-up { color: var(--accent); }
+  .trend-down { color: var(--danger); }
+  .charts { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 800px) { .charts { grid-template-columns: 1fr; } }
+  .chart-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+  .chart-card h4 { margin: 0 0 10px; font-size: 14px; }
+  .chart-wrap { position: relative; height: 240px; }
+
+  /* History */
+  .hist-header { display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 20px; border-radius: 12px; background: #1f2937; color: white;
+    margin-bottom: 18px; flex-wrap: wrap; gap: 10px; }
+  .hist-header h3 { margin: 0; font-size: 18px; }
+  .hist-tabs { display: flex; gap: 4px; margin-bottom: 16px; flex-wrap: wrap; }
+  .hist-tab {
+    background: var(--surface); border: 1px solid var(--border); padding: 6px 14px;
+    border-radius: 8px; font-size: 13px; cursor: pointer; font-weight: 500; color: var(--muted);
+  }
+  .hist-tab:hover { background: var(--bg); color: var(--text); }
+  .hist-tab.active { background: var(--text); color: white; border-color: var(--text); }
+  .hist-controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; font-size: 13px; }
+  .hist-controls select { padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: white; }
+  .hist-section { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+  .hist-section h4 { margin: 0 0 12px; font-size: 14px; }
+  .hist-row {
+    display: grid; grid-template-columns: 100px 1fr auto; gap: 12px;
+    padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 13px; align-items: center;
+  }
+  .hist-row:last-child { border-bottom: 0; }
+  .hist-date { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
+  .hist-event-tag { font-size: 11px; padding: 2px 8px; border-radius: 999px; font-weight: 500; }
+  .tag-task { background: #dbeafe; color: #1e40af; }
+  .tag-application { background: #fef3c7; color: #92400e; }
+  .tag-weather { background: #e0f2fe; color: #075985; }
+  .tag-yield { background: #dcfce7; color: #14532d; }
+  .tag-system { background: #f3f4f6; color: #4b5563; }
+  .stat-pair { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
+  .stat-pill { background: var(--surface); border: 1px solid var(--border); padding: 8px 14px;
+    border-radius: 999px; font-size: 12px; }
+  .stat-pill strong { font-size: 14px; }
+
+  /* Modal */
+  .modal-overlay {
+    display: none; position: fixed; inset: 0;
+    background: rgba(17, 24, 39, 0.55); z-index: 100;
+    align-items: center; justify-content: center; padding: 20px;
+  }
+  .modal-overlay.show { display: flex; }
+  .modal {
+    background: white; border-radius: 16px; padding: 24px;
+    max-width: 480px; width: 100%; max-height: 90vh; overflow-y: auto;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.25);
+  }
+  .modal h3 { margin: 0 0 4px; font-size: 18px; }
+  .modal .modal-sub { color: var(--muted); font-size: 13px; margin-bottom: 16px; }
+  .form-row { margin-bottom: 12px; }
+  .form-row label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px;
+    text-transform: uppercase; letter-spacing: 0.04em; font-weight: 500; }
+  .form-row input, .form-row select {
+    width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px;
+  }
+  .form-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 20px; }
+
+  /* Maps */
+  .map-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 10px;
+  }
+  .map-svg-wrap {
+    background: #f0f9f3; border-radius: 10px; aspect-ratio: 4/3; overflow: hidden;
+    position: relative; border: 1px solid #d1fae5;
+  }
+  .map-svg-wrap svg { width: 100%; height: 100%; display: block; }
+  .map-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 12px; }
+  .map-meta .lbl { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .map-meta .val { font-weight: 600; }
+  .map-actions { display: flex; gap: 6px; }
+  .map-actions .btn { flex: 1; font-size: 12px; padding: 6px 8px; }
+
+  /* Markets */
+  .markets-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 20px; border-radius: 12px;
+    background: linear-gradient(135deg, #15803d, #064e3b); color: white;
+    margin-bottom: 18px; flex-wrap: wrap; gap: 10px;
+  }
+  .markets-header h3 { margin: 0; font-size: 18px; }
+  .markets-header .summary { font-size: 13px; opacity: 0.95; }
+  .price-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .price-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 16px;
+  }
+  .price-card .crop { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+  .price-card .px { font-size: 26px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .price-card .delta { font-size: 13px; font-weight: 500; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .delta-up { color: var(--accent); }
+  .delta-down { color: var(--danger); }
+  .price-card .sub { font-size: 11px; color: var(--muted); margin-top: 8px; }
+  .basis-pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 500; margin-left: 6px; }
+  .basis-pos { background: #d1fae5; color: #065f46; }
+  .basis-neg { background: #fee2e2; color: #991b1b; }
+  .elevator-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .elevator-table th, .elevator-table td {
+    text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border);
+  }
+  .elevator-table th { font-weight: 600; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
+  .elevator-table td.r { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+
+  /* Food Safety */
+  .fs-header { display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 20px; border-radius: 12px;
+    background: linear-gradient(135deg, #0e7490, #0c4a6e); color: white;
+    margin-bottom: 18px; flex-wrap: wrap; gap: 10px; }
+  .fs-header h3 { margin: 0; font-size: 18px; }
+  .fs-status-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .fs-status {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 14px; border-left: 4px solid var(--accent);
+  }
+  .fs-status.warn   { border-left-color: var(--warn); }
+  .fs-status.danger { border-left-color: var(--danger); }
+  .fs-status .area { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+  .fs-status .state { font-size: 18px; font-weight: 700; margin-top: 4px; }
+  .fs-status .detail { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .fs-status .badge-fs { display: inline-block; font-size: 10px; padding: 2px 8px; border-radius: 999px; font-weight: 600; margin-top: 6px; }
+  .fs-ok    { background: #d1fae5; color: #065f46; }
+  .fs-warn  { background: #fef3c7; color: #92400e; }
+  .fs-bad   { background: #fee2e2; color: #991b1b; }
+  .trace-box {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 16px; margin-top: 12px;
+  }
+  .trace-box input {
+    width: 100%; padding: 10px 14px; border: 1px solid var(--border); border-radius: 8px;
+    font-size: 14px; font-family: inherit;
+  }
+  .trace-step {
+    padding: 12px 14px; border-left: 3px solid var(--accent); background: #f0fdf4;
+    border-radius: 0 8px 8px 0; margin: 8px 0;
+  }
+  .trace-step .lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; }
+  .trace-step .val { font-size: 13px; margin-top: 2px; }
+
+  /* Mobile sign-in kiosk */
+  .signin-phone {
+    background: white; border-radius: 28px;
+    width: 100%; max-width: 380px; max-height: 92vh; overflow-y: auto;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+    border: 8px solid #1f2937;
+    display: flex; flex-direction: column;
+  }
+  .signin-header {
+    background: linear-gradient(135deg, #0e7490, #0c4a6e); color: white;
+    padding: 16px 20px;
+    border-top-left-radius: 20px; border-top-right-radius: 20px;
+  }
+  .signin-close {
+    background: rgba(255,255,255,0.18); color: white; border: 0;
+    width: 28px; height: 28px; border-radius: 50%; font-size: 18px;
+    cursor: pointer; line-height: 1;
+  }
+  .signin-body { padding: 20px; }
+  .signin-body h3 { margin: 0 0 14px; font-size: 17px; }
+  .signin-body p.muted { color: var(--muted); font-size: 13px; margin: 4px 0 14px; }
+  .signin-worker-btn {
+    display: flex; align-items: center; gap: 12px;
+    width: 100%; padding: 14px 16px; margin-bottom: 8px;
+    border: 1px solid var(--border); background: white; border-radius: 12px;
+    font-size: 15px; font-weight: 600; cursor: pointer; text-align: left;
+    transition: background 0.15s;
+  }
+  .signin-worker-btn:hover { background: #f0f9ff; border-color: #0e7490; }
+  .signin-avatar {
+    width: 36px; height: 36px; border-radius: 50%;
+    background: linear-gradient(135deg, #0e7490, #0c4a6e);
+    color: white; font-weight: 700; display: grid; place-items: center; font-size: 13px;
+  }
+  .signin-worker-btn .role { font-weight: 400; font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .attest-item {
+    display: flex; align-items: flex-start; gap: 12px;
+    padding: 12px; margin-bottom: 8px;
+    border: 2px solid var(--border); border-radius: 12px;
+    cursor: pointer; transition: all 0.15s;
+  }
+  .attest-item.checked { border-color: #16a34a; background: #f0fdf4; }
+  .attest-checkbox {
+    width: 24px; height: 24px; border: 2px solid var(--border);
+    border-radius: 6px; flex-shrink: 0; display: grid; place-items: center;
+    font-size: 14px; font-weight: 700; color: white;
+  }
+  .attest-item.checked .attest-checkbox { background: #16a34a; border-color: #16a34a; }
+  .attest-item .lbl-main { font-size: 14px; font-weight: 600; }
+  .attest-item .lbl-sub  { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .field-chip {
+    display: inline-block; padding: 8px 14px; margin: 4px 4px 0 0;
+    border: 2px solid var(--border); border-radius: 999px;
+    font-size: 13px; cursor: pointer; background: white; font-weight: 500;
+  }
+  .field-chip.selected { background: #0e7490; color: white; border-color: #0e7490; }
+  .signin-big-btn {
+    display: block; width: 100%; padding: 16px;
+    background: linear-gradient(135deg, #0e7490, #0c4a6e); color: white;
+    border: 0; border-radius: 12px; font-size: 16px; font-weight: 600;
+    cursor: pointer; margin-top: 12px;
+  }
+  .signin-big-btn:disabled { background: #d1d5db; cursor: not-allowed; }
+  .signin-back { background: none; border: 0; color: #0e7490; font-size: 14px; cursor: pointer; padding: 8px 0; font-weight: 500; }
+  .signin-success {
+    text-align: center; padding: 30px 14px;
+  }
+  .signin-success .check {
+    width: 72px; height: 72px; margin: 0 auto 16px;
+    background: #16a34a; border-radius: 50%; display: grid; place-items: center;
+    color: white; font-size: 38px; font-weight: 700;
+  }
+  .signin-success h3 { margin: 0 0 8px; font-size: 20px; }
+  .signin-recent {
+    border-top: 1px solid var(--border); padding-top: 14px; margin-top: 16px;
+    font-size: 12px; color: var(--muted);
+  }
+  .signin-recent-row {
+    display: flex; justify-content: space-between; padding: 6px 0;
+    border-bottom: 1px dashed var(--border);
+  }
+  .signin-recent-row:last-child { border-bottom: 0; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo"><div class="logo-mark">A</div> AgOps</div>
+  <nav>
+    <button class="tab active" data-tab="tasks">Field Tasks</button>
+    <button class="tab" data-tab="weather">Weather</button>
+    <button class="tab" data-tab="fleet">Machine Fleet</button>
+    <button class="tab" data-tab="qb">QuickBooks</button>
+    <button class="tab" data-tab="maps">Maps</button>
+    <button class="tab" data-tab="markets">Markets</button>
+    <button class="tab" data-tab="history">History</button>
+    <button class="tab" data-tab="foodsafety">Food Safety</button>
+    <button class="tab" data-tab="reports">Reports</button>
+  </nav>
+</header>
+
+<main>
+
+  <section id="panel-tasks" class="panel active">
+    <div class="panel-header">
+      <div><h2>Field Tasks</h2><p>Live status across all active fields and crews.</p></div>
+    </div>
+    <div id="task-grid" class="grid"></div>
+  </section>
+
+  <section id="panel-weather" class="panel">
+    <div class="panel-header">
+      <div><h2>Weather</h2><p>Per-field conditions, forecasts, and spray-suitability scoring.</p></div>
+      <button class="btn" id="snapshot-weather-btn">📸 Snapshot today</button>
+    </div>
+    <div class="weather-header">
+      <div><h3>Region: Central Iowa</h3>
+        <div class="summary" id="weather-summary">Mostly sunny across all fields · light SW winds · soil temps trending up</div></div>
+      <div style="font-size:13px;opacity:0.95">Last updated: <span id="weather-updated">just now</span></div>
+    </div>
+    <div class="grid" id="weather-grid"></div>
+    <div class="api-note">
+      <strong>Data source:</strong> In production this would pull from <a href="https://www.weather.gov/documentation/services-web-api" target="_blank" rel="noopener">NOAA / NWS</a> (free, US-only) or a paid hyperlocal provider like <a href="https://www.tomorrow.io" target="_blank" rel="noopener">Tomorrow.io</a> / <a href="https://www.dtn.com" target="_blank" rel="noopener">DTN</a>.
+    </div>
+  </section>
+
+  <section id="panel-fleet" class="panel">
+    <div class="panel-header">
+      <div><h2>Machine Fleet</h2><p>Equipment telematics from John Deere &amp; Case IH.</p></div>
+    </div>
+    <div class="brand-section">
+      <div class="brand-header jd">
+        <div><h3>John Deere — Operations Center</h3>
+          <div class="conn-status" id="jd-status">Not connected</div></div>
+        <button class="btn" id="jd-connect" style="background:white;color:var(--jd-green);border:0;font-weight:600">Connect Account</button>
+      </div>
+      <div class="grid" id="jd-machines"></div>
+    </div>
+    <div class="brand-section">
+      <div class="brand-header case">
+        <div><h3>Case IH — AFS Connect / FieldOps</h3>
+          <div class="conn-status" id="case-status">Not connected</div></div>
+        <button class="btn" id="case-connect" style="background:white;color:var(--case-red);border:0;font-weight:600">Connect Account</button>
+      </div>
+      <div class="grid" id="case-machines"></div>
+    </div>
+    <div class="brand-section">
+      <div class="brand-header" style="background:#7e22ce;border-bottom:4px solid #f0abfc">
+        <div><h3>Specialty / Produce equipment</h3>
+          <div class="conn-status" id="produce-status">Local-only · no cloud sync</div></div>
+        <button class="btn" id="produce-connect" style="background:white;color:#7e22ce;border:0;font-weight:600">Pair device</button>
+      </div>
+      <div class="grid" id="produce-machines"></div>
+    </div>
+    <div class="api-note">
+      <strong>API note:</strong> Real connections use OAuth 2.0 via
+      <a href="https://developer.deere.com" target="_blank" rel="noopener">developer.deere.com</a>,
+      <a href="https://developer.cnhindustrial.com" target="_blank" rel="noopener">CNH Industrial Developer Portal</a>,
+      or middleware like <a href="https://withleaf.io" target="_blank" rel="noopener">Leaf Agriculture</a>.
+    </div>
+  </section>
+
+  <section id="panel-qb" class="panel">
+    <div class="panel-header">
+      <div><h2>QuickBooks</h2><p>Two-way sync — push completed tasks as invoices, pull AR / expenses.</p></div>
+    </div>
+    <div class="qb-header">
+      <div><h3>QuickBooks Online</h3>
+        <div class="conn-status" id="qb-status">Not connected</div></div>
+      <button class="btn" id="qb-connect" style="background:white;color:var(--qb-green);border:0;font-weight:600">Connect Account</button>
+    </div>
+    <div class="qb-stats">
+      <div class="qb-stat"><div class="label">Open Invoices</div><div class="value" id="qb-open">$0</div></div>
+      <div class="qb-stat"><div class="label">Outstanding (30+ days)</div><div class="value" id="qb-overdue">$0</div></div>
+      <div class="qb-stat"><div class="label">YTD Expenses</div><div class="value" id="qb-expenses">$0</div></div>
+    </div>
+    <div class="qb-grid">
+      <div class="qb-section"><h4>Ready to invoice (AgOps → QuickBooks)</h4><div id="qb-push-list"></div></div>
+      <div class="qb-section"><h4>From QuickBooks (QuickBooks → AgOps)</h4><div id="qb-pull-list"></div></div>
+    </div>
+    <div class="activity-log">
+      <h4 style="margin-top:0">Sync Activity Log</h4>
+      <div id="qb-log"></div>
+    </div>
+  </section>
+
+  <!-- ============ MAPS ============ -->
+  <section id="panel-maps" class="panel">
+    <div class="panel-header">
+      <div><h2>Field Maps</h2><p>Per-field overview maps with current activity, soil notes, and downloadable boundaries.</p></div>
+      <button class="btn btn-primary" id="download-all-maps">⬇ Download all maps (PDF)</button>
+    </div>
+    <div class="grid" id="maps-grid"></div>
+    <div class="api-note">
+      <strong>Data source:</strong> In production, field boundaries would import from a shapefile or GeoJSON, or pull directly from <a href="https://developer.deere.com" target="_blank" rel="noopener">John Deere Operations Center</a> / Climate FieldView. USDA <a href="https://websoilsurvey.sc.egov.usda.gov" target="_blank" rel="noopener">Web Soil Survey</a> provides free soil-type maps.
+    </div>
+  </section>
+
+  <!-- ============ MARKETS ============ -->
+  <section id="panel-markets" class="panel">
+    <div class="panel-header">
+      <div><h2>Grain Markets</h2><p>Cash bids, CBOT futures, local elevator prices, and 12-month history.</p></div>
+      <div style="font-size:13px;color:var(--muted)">Quotes delayed 10 min · <span id="markets-updated">just now</span></div>
+    </div>
+    <div class="markets-header">
+      <div><h3>Grain markets</h3>
+        <div class="summary" id="market-summary">Corn ↑ slightly · Beans flat · Wheat lower on improved global supply</div></div>
+    </div>
+    <div class="price-grid" id="price-grid"></div>
+    <div class="charts">
+      <div class="chart-card"><h4>Corn — 12-month cash bid</h4>
+        <div class="chart-wrap"><canvas id="chart-corn"></canvas></div></div>
+      <div class="chart-card"><h4>Soybeans — 12-month cash bid</h4>
+        <div class="chart-wrap"><canvas id="chart-soy"></canvas></div></div>
+      <div class="chart-card"><h4>Wheat — 12-month cash bid</h4>
+        <div class="chart-wrap"><canvas id="chart-wheat"></canvas></div></div>
+      <div class="chart-card"><h4>Local basis (cash − futures)</h4>
+        <div class="chart-wrap"><canvas id="chart-basis"></canvas></div></div>
+    </div>
+    <div class="qb-section" style="margin-top:16px">
+      <h4>Local elevator bids</h4>
+      <table class="elevator-table">
+        <thead><tr>
+          <th>Elevator</th><th>Crop</th><th>Delivery</th><th class="r">Cash bid</th><th class="r">Basis</th>
+        </tr></thead>
+        <tbody id="elevator-tbody"></tbody>
+      </table>
+    </div>
+
+    <div class="markets-header" style="background:linear-gradient(135deg,#dc2626,#7e22ce);margin-top:24px">
+      <div><h3>Produce markets — wholesale</h3>
+        <div class="summary" id="produce-summary">Tomatoes firming on light supply · Peppers steady · Watermelons softer ahead of holiday</div></div>
+    </div>
+    <div class="price-grid" id="produce-price-grid"></div>
+    <div class="charts">
+      <div class="chart-card"><h4>Tomatoes — 12-month wholesale ($/25-lb carton)</h4>
+        <div class="chart-wrap"><canvas id="chart-tomato"></canvas></div></div>
+      <div class="chart-card"><h4>Peppers — 12-month wholesale ($/1-1/9 bu carton)</h4>
+        <div class="chart-wrap"><canvas id="chart-pepper"></canvas></div></div>
+      <div class="chart-card"><h4>Watermelons — 12-month wholesale ($/lb)</h4>
+        <div class="chart-wrap"><canvas id="chart-watermelon"></canvas></div></div>
+      <div class="chart-card"><h4>Pack-out volume — last 12 weeks (cases)</h4>
+        <div class="chart-wrap"><canvas id="chart-packout"></canvas></div></div>
+    </div>
+    <div class="qb-section" style="margin-top:16px">
+      <h4>Wholesale produce buyers</h4>
+      <table class="elevator-table">
+        <thead><tr>
+          <th>Buyer</th><th>Crop</th><th>Pack</th><th>Window</th><th class="r">Bid</th><th class="r">vs Terminal</th>
+        </tr></thead>
+        <tbody id="buyer-tbody"></tbody>
+      </table>
+    </div>
+
+    <div class="api-note">
+      <strong>Data source:</strong> Grain prices come from <a href="https://www.cmegroup.com/market-data.html" target="_blank" rel="noopener">CME Group</a> (CBOT futures), <a href="https://bushelpowered.com" target="_blank" rel="noopener">Bushel</a>, <a href="https://www.dtn.com" target="_blank" rel="noopener">DTN</a>, or <a href="https://www.barchart.com/ondemand" target="_blank" rel="noopener">Barchart OnDemand</a>. Produce wholesale prices come from <a href="https://www.ams.usda.gov/market-news/fruits-vegetables" target="_blank" rel="noopener">USDA AMS Specialty Crops Market News</a> (Chicago, St. Louis, Dallas terminal markets — free, daily). Buyer-direct contracts negotiated separately.
+    </div>
+  </section>
+
+  <!-- ============ HISTORY ============ -->
+  <section id="panel-history" class="panel">
+    <div class="panel-header">
+      <div><h2>History</h2><p>Persistent record of every task, application, weather snapshot, and yield. Stored locally in your browser.</p></div>
+      <div style="display:flex;gap:8px">
+        <button class="btn" id="export-data-btn">⬇ Export JSON</button>
+        <button class="btn btn-danger" id="reset-data-btn">Reset demo data</button>
+      </div>
+    </div>
+
+    <div class="hist-header">
+      <div><h3>Operations log</h3>
+        <div style="font-size:13px;opacity:0.9" id="hist-summary">Loading…</div></div>
+    </div>
+
+    <div class="stat-pair" id="hist-stats"></div>
+
+    <div class="hist-tabs">
+      <button class="hist-tab active" data-htab="timeline">Timeline</button>
+      <button class="hist-tab" data-htab="applications">Application records</button>
+      <button class="hist-tab" data-htab="weather-history">Weather history</button>
+      <button class="hist-tab" data-htab="yields">Yield records</button>
+    </div>
+
+    <div class="hist-controls">
+      <label>Field:
+        <select id="hist-filter-field"><option value="">All fields</option></select>
+      </label>
+      <label>Period:
+        <select id="hist-filter-range">
+          <option value="30">Last 30 days</option>
+          <option value="90" selected>Last 90 days</option>
+          <option value="365">Last year</option>
+          <option value="all">All time</option>
+        </select>
+      </label>
+    </div>
+
+    <div id="hist-content"></div>
+  </section>
+
+  <!-- ============ FOOD SAFETY ============ -->
+  <section id="panel-foodsafety" class="panel">
+    <div class="panel-header">
+      <div><h2>Food Safety</h2><p>FSMA Produce Safety Rule records — workers, water, sanitation, traceability.</p></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn" id="fs-export-btn">⬇ Export inspection packet (PDF)</button>
+        <button class="btn" id="fs-signin-kiosk-btn">📱 Open shift sign-in kiosk</button>
+        <button class="btn btn-primary" id="fs-add-record-btn">+ New record</button>
+      </div>
+    </div>
+
+    <div class="fs-header">
+      <div><h3>Compliance status</h3>
+        <div style="font-size:13px;opacity:0.95" id="fs-summary">Loading…</div></div>
+      <div style="font-size:13px;opacity:0.95">Next FDA inspection window: <strong id="fs-inspection">—</strong></div>
+    </div>
+
+    <div class="fs-status-grid" id="fs-status-grid"></div>
+
+    <div class="hist-tabs">
+      <button class="hist-tab active" data-fstab="dashboard">Recent activity</button>
+      <button class="hist-tab" data-fstab="workers">Worker training</button>
+      <button class="hist-tab" data-fstab="water">Water testing</button>
+      <button class="hist-tab" data-fstab="sanitation">Sanitation + cooler</button>
+      <button class="hist-tab" data-fstab="preharvest">Pre-harvest checks</button>
+      <button class="hist-tab" data-fstab="signins">Shift sign-ins</button>
+      <button class="hist-tab" data-fstab="trace">Traceability</button>
+    </div>
+
+    <div id="fs-content"></div>
+
+    <div class="api-note" style="margin-top:18px">
+      <strong>Compliance reference:</strong> Records aligned with FDA's <a href="https://www.fda.gov/food/food-safety-modernization-act-fsma/fsma-final-rule-produce-safety" target="_blank" rel="noopener">FSMA Produce Safety Rule (21 CFR 112)</a>. Required retention: 2 years for most records, 4 years for water testing. This dashboard does not replace your written Food Safety Plan — keep one on file per FSMA Subpart O.
+    </div>
+  </section>
+
+  <section id="panel-reports" class="panel">
+    <div class="panel-header">
+      <div><h2>Reports</h2><p>KPIs and trends pulled from history.</p></div>
+    </div>
+    <div class="kpi-row">
+      <div class="kpi"><div class="label">Acres this week</div><div class="value" id="kpi-acres">0</div>
+        <div class="trend trend-up" id="kpi-acres-trend">+12% vs last week</div></div>
+      <div class="kpi"><div class="label">Revenue YTD</div><div class="value" id="kpi-rev">$0</div>
+        <div class="trend trend-up">+8% vs last year</div></div>
+      <div class="kpi"><div class="label">Fleet utilization</div><div class="value" id="kpi-util">0%</div>
+        <div class="trend trend-down">−3% vs last week</div></div>
+      <div class="kpi"><div class="label">Open AR</div><div class="value" id="kpi-ar">$0</div>
+        <div class="trend" id="kpi-ar-trend">2 invoices</div></div>
+    </div>
+    <div class="charts">
+      <div class="chart-card"><h4>Acres completed by week</h4>
+        <div class="chart-wrap"><canvas id="chart-acres"></canvas></div></div>
+      <div class="chart-card"><h4>Revenue by customer</h4>
+        <div class="chart-wrap"><canvas id="chart-rev"></canvas></div></div>
+      <div class="chart-card"><h4>Application volume by month (gal/lb)</h4>
+        <div class="chart-wrap"><canvas id="chart-inputs"></canvas></div></div>
+      <div class="chart-card"><h4>Equipment hours by machine</h4>
+        <div class="chart-wrap"><canvas id="chart-util"></canvas></div></div>
+    </div>
+  </section>
+
+</main>
+
+<!-- Application Record Modal -->
+<div class="modal-overlay" id="app-modal">
+  <div class="modal">
+    <h3 id="app-modal-title">Log application record</h3>
+    <p class="modal-sub" id="app-modal-sub">Required for EPA &amp; state compliance.</p>
+    <div id="app-modal-source" style="display:none;background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;padding:8px 12px;border-radius:8px;font-size:12px;margin-bottom:14px"></div>
+    <div class="form-row">
+      <label id="lbl-product">Product / chemical name</label>
+      <input id="app-product" type="text" />
+    </div>
+    <div class="form-row-2">
+      <div class="form-row"><label id="lbl-epa">EPA Reg #</label><input id="app-epa" type="text" /></div>
+      <div class="form-row"><label id="lbl-rate">Rate (per acre)</label><input id="app-rate" type="text" /></div>
+    </div>
+    <div class="form-row-2">
+      <div class="form-row"><label id="lbl-applicator">Applicator</label><input id="app-applicator" type="text" /></div>
+      <div class="form-row"><label id="lbl-license">License #</label><input id="app-license" type="text" /></div>
+    </div>
+    <div class="form-row"><label id="lbl-notes">Notes</label><input id="app-notes" type="text" placeholder="Optional" /></div>
+    <div class="modal-actions">
+      <button class="btn" id="app-skip">Skip</button>
+      <button class="btn btn-primary" id="app-save">Save record</button>
+    </div>
+  </div>
+</div>
+
+<!-- Mobile Sign-In Kiosk -->
+<div class="modal-overlay" id="signin-modal">
+  <div class="signin-phone">
+    <div class="signin-header">
+      <div style="display:flex;align-items:center;justify-content:space-between">
+        <div style="font-weight:700;font-size:16px">AgOps · Shift Sign-In</div>
+        <button class="signin-close" id="signin-close">×</button>
+      </div>
+      <div style="font-size:12px;opacity:0.85;margin-top:4px" id="signin-time"></div>
+    </div>
+    <div class="signin-body" id="signin-body"></div>
+  </div>
+</div>
+
+<script>
+/* ========================================================================
+   STORAGE LAYER
+   ====================================================================== */
+const STORAGE_KEYS = {
+  events: "agops_events_v1",
+  applications: "agops_applications_v1",
+  weatherHistory: "agops_weather_v1",
+  yields: "agops_yields_v1",
+  tasks: "agops_tasks_v1"
+};
+function load(key, fallback) {
+  try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : fallback; }
+  catch (e) { return fallback; }
+}
+function save(key, data) {
+  try { localStorage.setItem(key, JSON.stringify(data)); } catch (e) { console.warn("Storage failed:", e); }
+}
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+
+/* ========================================================================
+   STATIC CONFIG
+   ====================================================================== */
+const STATUS_CONFIG = {
+  "Not Started": { badge: "badge-not-started", next: ["In Progress"] },
+  "In Progress": { badge: "badge-in-progress", next: ["Paused", "Completed"] },
+  "Paused":      { badge: "badge-paused",      next: ["In Progress", "Completed"] },
+  "Completed":   { badge: "badge-completed",   next: [] }
+};
+const BUTTON_CONFIG = {
+  "In Progress": { label: "Start",    cls: "btn-primary" },
+  "Paused":      { label: "Pause",    cls: "btn" },
+  "Completed":   { label: "Complete", cls: "btn-success" }
+};
+const TASK_RATES = { "Planting": 28, "Spraying": 18, "Fertilizing": 22, "Harvesting": 32, "Tilling": 24,
+                     "Transplanting": 380, "Picking": 220, "Packing": 95, "Drip irrigation": 32, "Pest scouting": 18 };
+const FIELDS = ["Field A", "Field B", "Field C", "Field D", "Field E", "Field F", "Field G", "Field H"];
+const FIELD_TYPE = { "Field A":"grain","Field B":"grain","Field C":"grain","Field D":"grain","Field E":"grain",
+                     "Field F":"produce","Field G":"produce","Field H":"produce" };
+
+const DEFAULT_TASKS = [
+  { id: 1, field: "Field A", task: "Planting",       crew: "Crew 1", status: "Not Started", acres: 120, customer: "Smith Farms" },
+  { id: 2, field: "Field B", task: "Spraying",       crew: "Crew 2", status: "In Progress", acres: 80,  customer: "Smith Farms" },
+  { id: 3, field: "Field C", task: "Fertilizing",    crew: "Crew 3", status: "Paused",      acres: 95,  customer: "Henderson Acres" },
+  { id: 4, field: "Field D", task: "Harvesting",     crew: "Crew 1", status: "Completed",   acres: 140, customer: "Henderson Acres", invoiced: false },
+  { id: 5, field: "Field E", task: "Tilling",        crew: "Crew 2", status: "Completed",   acres: 60,  customer: "Larson Co-op",    invoiced: false },
+  { id: 6, field: "Field F", task: "Transplanting",  crew: "Crew 4", status: "In Progress", acres: 8,   customer: "Hy-Vee (Des Moines)" },
+  { id: 7, field: "Field G", task: "Drip irrigation", crew: "Crew 4", status: "Not Started", acres: 6,  customer: "Hy-Vee (Des Moines)" },
+  { id: 8, field: "Field H", task: "Picking",        crew: "Crew 5", status: "Paused",      acres: 12,  customer: "Iowa Wholesale Produce" }
+];
+
+const jdMachines = [
+  { id: "JD-8R-410",  model: "8R 410 Tractor + 1795 Planter", field: "Field A", operator: "M. Reyes", state: "running", speed: 6.2, fuel: 78, load: 64, hours: 1247,
+    app: { type: "plant", variety: "DKC62-08RIB", treatment: "Acceleron", targetRate: 34000, actualRate: 33850, unit: "seeds/ac", depth: 2.0, appliedAcres: 38.4, downforce: 180 } },
+  { id: "JD-S780",    model: "S780 Combine",       field: "Field D", operator: "T. Owens",  state: "idle",    speed: 0,   fuel: 42, load: 12, hours: 892,
+    app: { type: "harvest", crop: "Corn", yieldRate: 0, moisture: 0, totalBushels: 0, header: "12-row 12RX30" } },
+  { id: "JD-R4060",   model: "R4060 Sprayer",      field: "—",       operator: "—",         state: "offline", speed: 0,   fuel: 0,  load: 0,  hours: 631, lastSync: "2h ago" }
+];
+const caseMachines = [
+  { id: "CIH-Magnum", model: "Magnum 340 + Patriot tow",      field: "Field B", operator: "K. Bauer",  state: "running", speed: 5.4, fuel: 65, load: 71, hours: 2103,
+    app: { type: "spray", product: "Roundup PowerMAX 3", epa: "524-579", targetRate: 32, actualRate: 31.7, unit: "fl oz/ac", totalApplied: 985, appliedAcres: 30.7, tankLevel: 62 } },
+  { id: "CIH-AF8250", model: "AF 8250 Combine",    field: "Field E", operator: "—",         state: "idle",    speed: 0,   fuel: 88, load: 8,  hours: 540,
+    app: { type: "harvest", crop: "Soybeans", yieldRate: 0, moisture: 0, totalBushels: 0, header: "30-ft draper" } },
+  { id: "CIH-Patriot",model: "Patriot 50 Sprayer", field: "Field C", operator: "J. Vance",  state: "running", speed: 9.8, fuel: 51, load: 48, hours: 1810,
+    app: { type: "fert", product: "UAN 32%", epa: "—", targetRate: 20, actualRate: 19.8, unit: "gal/ac", totalApplied: 612, appliedAcres: 30.9, tankLevel: 48 } }
+];
+const produceMachines = [
+  { id: "MTC-6000", model: "Mechanical Transplanter 6000", field: "Field F", operator: "L. Ortega", state: "running", speed: 1.4, fuel: 72, load: 38, hours: 412,
+    app: { type: "transplant", crop: "Tomatoes", variety: "Mountain Magic F1", spacing: 18, rowSpacing: 60, plantsPlanted: 7240, targetPlants: 8000, appliedAcres: 4.2, beds: 14, unit: "in spacing" } },
+  { id: "DRIP-CTRL-1", model: "Netafim NetaJet drip controller", field: "Field G", operator: "L. Ortega", state: "idle", speed: 0, fuel: 100, load: 0, hours: 1840,
+    app: { type: "drip", crop: "Peppers", zoneActive: 0, zonesTotal: 4, gphPerEmitter: 0, totalGal: 18420, lastRun: "Yesterday 06:00–08:30" } },
+  { id: "REEFER-22FT", model: "Reefer truck 22' (cooler 36°F)", field: "Field H", operator: "D. Park", state: "idle", speed: 0, fuel: 88, load: 0, hours: 1102,
+    app: { type: "cool", crop: "Watermelons", coolerTemp: 36, setpoint: 36, casesLoaded: 0, capacity: 240, lastDelivery: "Iowa Wholesale Produce, 2 days ago" } }
+];
+
+const qbInvoices = [
+  { id: "INV-1042", customer: "Smith Farms",      amount: 4280, due: "May 15, 2026", status: "open" },
+  { id: "INV-1039", customer: "Henderson Acres",  amount: 6150, due: "May 22, 2026", status: "open" },
+  { id: "INV-1031", customer: "Larson Co-op",     amount: 2900, due: "Apr 18, 2026", status: "overdue" },
+  { id: "INV-1025", customer: "Smith Farms",      amount: 3450, due: "Apr 02, 2026", status: "paid" }
+];
+const qbExpenses = [
+  { id: "EXP-221", vendor: "Farmers Co-op (seed)",      amount: -8600, when: "Apr 28, 2026" },
+  { id: "EXP-218", vendor: "Helena Agri (chemicals)",   amount: -3400, when: "Apr 22, 2026" },
+  { id: "EXP-214", vendor: "Pilot Travel (fuel)",       amount: -1820, when: "Apr 19, 2026" }
+];
+
+const weatherByField = {
+  "Field A": { temp: 68, cond: "Mostly sunny", icon: "☀️", wind: 6,  windDir: "SW", humidity: 52, soilTemp: 58, rain7d: 0.42 },
+  "Field B": { temp: 71, cond: "Partly cloudy", icon: "⛅", wind: 14, windDir: "S",  humidity: 68, soilTemp: 62, rain7d: 0.18 },
+  "Field C": { temp: 66, cond: "Light breeze", icon: "🌤️", wind: 8,  windDir: "W",  humidity: 47, soilTemp: 56, rain7d: 0.62 },
+  "Field D": { temp: 70, cond: "Sunny",        icon: "☀️", wind: 5,  windDir: "SW", humidity: 41, soilTemp: 64, rain7d: 0.08 },
+  "Field E": { temp: 67, cond: "Overcast",     icon: "☁️", wind: 11, windDir: "NW", humidity: 75, soilTemp: 55, rain7d: 0.91 },
+  "Field F": { temp: 72, cond: "Sunny",        icon: "☀️", wind: 4,  windDir: "S",  humidity: 58, soilTemp: 65, rain7d: 0.34 },
+  "Field G": { temp: 73, cond: "Mostly sunny", icon: "🌤️", wind: 6,  windDir: "SW", humidity: 55, soilTemp: 66, rain7d: 0.31 },
+  "Field H": { temp: 74, cond: "Sunny",        icon: "☀️", wind: 7,  windDir: "SW", humidity: 51, soilTemp: 68, rain7d: 0.22 }
+};
+const forecast5d = [
+  { d: "Fri", i: "☀️", t: 72 }, { d: "Sat", i: "⛅", t: 70 },
+  { d: "Sun", i: "🌧️", t: 64 }, { d: "Mon", i: "🌧️", t: 61 },
+  { d: "Tue", i: "🌤️", t: 68 }
+];
+
+/* ========================================================================
+   HISTORICAL DATA — load from localStorage or seed
+   ====================================================================== */
+let tasks = load(STORAGE_KEYS.tasks, null) || DEFAULT_TASKS.slice();
+let events = load(STORAGE_KEYS.events, null);
+let applications = load(STORAGE_KEYS.applications, null);
+let weatherHistory = load(STORAGE_KEYS.weatherHistory, null);
+let yields_ = load(STORAGE_KEYS.yields, null);
+
+function seedHistoricalDataIfEmpty() {
+  if (events && applications && weatherHistory && yields_) return;
+  const now = Date.now();
+  const day = 86400000;
+
+  // Seed weather history: 90 days, 5 fields
+  if (!weatherHistory) {
+    weatherHistory = [];
+    for (let d = 90; d >= 1; d--) {
+      const dt = new Date(now - d * day);
+      FIELDS.forEach(field => {
+        const base = weatherByField[field];
+        // Simulate seasonal warm-up + daily noise
+        const seasonalShift = (90 - d) * 0.12;
+        weatherHistory.push({
+          id: uid(),
+          date: dt.toISOString().slice(0, 10),
+          field,
+          temp: Math.round(base.temp - 8 + seasonalShift + (Math.random() - 0.5) * 6),
+          cond: ["Sunny","Partly cloudy","Overcast","Light rain","Mostly sunny"][Math.floor(Math.random()*5)],
+          wind: Math.round(2 + Math.random() * 14),
+          humidity: Math.round(40 + Math.random() * 40),
+          soilTemp: Math.round(base.soilTemp - 12 + seasonalShift + (Math.random() - 0.5) * 4),
+          rain: +(Math.random() < 0.25 ? Math.random() * 0.6 : 0).toFixed(2)
+        });
+      });
+    }
+    save(STORAGE_KEYS.weatherHistory, weatherHistory);
+  }
+
+  // Seed application records — realistic spray/fert events from this season
+  if (!applications) {
+    applications = [
+      { id: uid(), date: dateAgo(82), field: "Field A", taskType: "Fertilizing",
+        product: "Anhydrous Ammonia (82-0-0)", epa: "—", rate: "180 lb N/ac",
+        applicator: "M. Reyes", license: "IA-CA-12345", weather: { wind: 5, temp: 52, humidity: 68 } },
+      { id: uid(), date: dateAgo(64), field: "Field B", taskType: "Spraying",
+        product: "Roundup PowerMAX 3", epa: "524-579", rate: "32 fl oz/ac",
+        applicator: "K. Bauer", license: "IA-CA-22451", weather: { wind: 7, temp: 61, humidity: 55 } },
+      { id: uid(), date: dateAgo(58), field: "Field C", taskType: "Spraying",
+        product: "Liberty 280 SL", epa: "7969-150", rate: "32 fl oz/ac",
+        applicator: "J. Vance", license: "IA-CA-19932", weather: { wind: 4, temp: 64, humidity: 60 } },
+      { id: uid(), date: dateAgo(45), field: "Field A", taskType: "Spraying",
+        product: "Atrazine 4L", epa: "100-497", rate: "1.5 qt/ac",
+        applicator: "M. Reyes", license: "IA-CA-12345", weather: { wind: 8, temp: 68, humidity: 52 } },
+      { id: uid(), date: dateAgo(38), field: "Field D", taskType: "Fertilizing",
+        product: "DAP (18-46-0)", epa: "—", rate: "120 lb/ac",
+        applicator: "T. Owens", license: "IA-CA-30021", weather: { wind: 6, temp: 70, humidity: 48 } },
+      { id: uid(), date: dateAgo(28), field: "Field B", taskType: "Spraying",
+        product: "Engenia (dicamba)", epa: "7969-345", rate: "12.8 fl oz/ac",
+        applicator: "K. Bauer", license: "IA-CA-22451", weather: { wind: 6, temp: 72, humidity: 62 } },
+      { id: uid(), date: dateAgo(15), field: "Field E", taskType: "Spraying",
+        product: "Headline AMP", epa: "7969-247", rate: "10 fl oz/ac",
+        applicator: "J. Vance", license: "IA-CA-19932", weather: { wind: 5, temp: 74, humidity: 58 } },
+      { id: uid(), date: dateAgo(7),  field: "Field C", taskType: "Fertilizing",
+        product: "UAN 32%", epa: "—", rate: "20 gal/ac",
+        applicator: "M. Reyes", license: "IA-CA-12345", weather: { wind: 8, temp: 66, humidity: 47 } },
+      // Produce-side application records
+      { id: uid(), date: dateAgo(40), field: "Field F", taskType: "Spraying",
+        product: "Serenade ASO (biological)", epa: "264-1152", rate: "4 qt/ac",
+        applicator: "L. Ortega", license: "IA-CA-44120", weather: { wind: 4, temp: 68, humidity: 60 } },
+      { id: uid(), date: dateAgo(22), field: "Field G", taskType: "Fertilizing",
+        product: "Calcium nitrate (drip-applied)", epa: "—", rate: "8 lb/ac/wk",
+        applicator: "L. Ortega", license: "IA-CA-44120", weather: { wind: 6, temp: 72, humidity: 55 } },
+      { id: uid(), date: dateAgo(11), field: "Field F", taskType: "Spraying",
+        product: "Quadris (azoxystrobin) — REI 4 hr",  epa: "100-1098", rate: "11 fl oz/ac",
+        applicator: "L. Ortega", license: "IA-CA-44120", weather: { wind: 5, temp: 74, humidity: 52 } },
+      { id: uid(), date: dateAgo(4),  field: "Field H", taskType: "Spraying",
+        product: "Bravo Weather Stik (chlorothalonil) — REI 12 hr", epa: "50534-211", rate: "1.5 pt/ac",
+        applicator: "L. Ortega", license: "IA-CA-44120", weather: { wind: 7, temp: 76, humidity: 58 } }
+    ];
+    save(STORAGE_KEYS.applications, applications);
+  }
+
+  // Seed yield records (last harvest)
+  if (!yields_) {
+    yields_ = [
+      { id: uid(), date: "2025-10-12", field: "Field A", crop: "Corn",     bpa: 218, totalBu: 26160, moisture: 16.8, testWeight: 56.2 },
+      { id: uid(), date: "2025-10-15", field: "Field B", crop: "Soybeans", bpa: 64,  totalBu: 5120,  moisture: 13.1, testWeight: 56.8 },
+      { id: uid(), date: "2025-10-18", field: "Field C", crop: "Corn",     bpa: 205, totalBu: 19475, moisture: 17.2, testWeight: 55.9 },
+      { id: uid(), date: "2025-10-21", field: "Field D", crop: "Corn",     bpa: 232, totalBu: 32480, moisture: 16.4, testWeight: 56.5 },
+      { id: uid(), date: "2025-10-25", field: "Field E", crop: "Soybeans", bpa: 58,  totalBu: 3480,  moisture: 13.4, testWeight: 56.4 },
+      // Produce pack-outs (per pick — multi-pick harvest)
+      { id: uid(), date: "2025-08-04", field: "Field F", crop: "Tomatoes",     pickNum: 1, lot: "LOT-F-2508-01", grade: "US #1", cases: 220, lbs:  5500, packType: "25-lb carton", coolerTemp: 55, buyer: "Hy-Vee Distribution", notes: "First pick, color break" },
+      { id: uid(), date: "2025-08-18", field: "Field F", crop: "Tomatoes",     pickNum: 2, lot: "LOT-F-2508-02", grade: "US #1", cases: 380, lbs:  9500, packType: "25-lb carton", coolerTemp: 55, buyer: "Hy-Vee Distribution" },
+      { id: uid(), date: "2025-09-02", field: "Field F", crop: "Tomatoes",     pickNum: 3, lot: "LOT-F-2509-01", grade: "Combo",  cases: 285, lbs:  7125, packType: "25-lb carton", coolerTemp: 55, buyer: "Iowa Wholesale Produce" },
+      { id: uid(), date: "2025-08-22", field: "Field G", crop: "Peppers",      pickNum: 1, lot: "LOT-G-2508-01", grade: "US #1", cases: 165, lbs:  4620, packType: "1-1/9 bu carton", coolerTemp: 50, buyer: "Sysco Iowa" },
+      { id: uid(), date: "2025-09-05", field: "Field G", crop: "Peppers",      pickNum: 2, lot: "LOT-G-2509-01", grade: "US #1", cases: 240, lbs:  6720, packType: "1-1/9 bu carton", coolerTemp: 50, buyer: "Hy-Vee Distribution" },
+      { id: uid(), date: "2025-08-28", field: "Field H", crop: "Watermelons",  pickNum: 1, lot: "LOT-H-2508-01", grade: "US #1", cases: 0,   lbs: 28400, packType: "Bulk bin",       coolerTemp: 50, buyer: "Iowa Wholesale Produce", notes: "Single pick, hauled bulk" }
+    ];
+    save(STORAGE_KEYS.yields, yields_);
+  }
+
+  // Seed events log: build from applications + yields + a few completed tasks
+  if (!events) {
+    events = [];
+    applications.forEach(a => {
+      events.push({ id: uid(), timestamp: a.date + "T09:30:00", type: "application", field: a.field,
+        summary: `${a.taskType} — ${a.product} @ ${a.rate}`, details: a });
+    });
+    yields_.forEach(y => {
+      events.push({ id: uid(), timestamp: y.date + "T16:00:00", type: "yield", field: y.field,
+        summary: `Harvested ${y.crop} — ${y.bpa} bu/ac (${y.totalBu.toLocaleString()} bu total)`, details: y });
+    });
+    // Some completed task events
+    [
+      { d: 70, field: "Field A", task: "Planting",    acres: 120, customer: "Smith Farms" },
+      { d: 65, field: "Field D", task: "Planting",    acres: 140, customer: "Henderson Acres" },
+      { d: 35, field: "Field E", task: "Tilling",     acres: 60,  customer: "Larson Co-op" },
+      { d: 12, field: "Field D", task: "Harvesting",  acres: 140, customer: "Henderson Acres" },
+      { d:  3, field: "Field E", task: "Tilling",     acres: 60,  customer: "Larson Co-op" }
+    ].forEach(t => {
+      events.push({
+        id: uid(), timestamp: dateAgo(t.d) + "T14:20:00", type: "task", field: t.field,
+        summary: `${t.task} completed — ${t.acres} ac for ${t.customer}`,
+        details: t
+      });
+    });
+    events.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+    save(STORAGE_KEYS.events, events);
+  }
+}
+function dateAgo(daysBack) {
+  const d = new Date(Date.now() - daysBack * 86400000);
+  return d.toISOString().slice(0, 10);
+}
+seedHistoricalDataIfEmpty();
+save(STORAGE_KEYS.tasks, tasks);
+
+/* ========================================================================
+   EVENT LOGGING
+   ====================================================================== */
+function logEvent(type, field, summary, details) {
+  const ev = {
+    id: uid(),
+    timestamp: new Date().toISOString(),
+    type, field, summary, details: details || {}
+  };
+  events.unshift(ev);
+  save(STORAGE_KEYS.events, events);
+  if (document.getElementById("panel-history").classList.contains("active")) renderHistory();
+}
+
+let qbConnected = false;
+let nextInvoiceNum = 1043;
+let pendingApplicationTask = null; // task waiting for application record
+
+/* ========================================================================
+   TABS
+   ====================================================================== */
+document.querySelectorAll(".tab").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById("panel-" + btn.dataset.tab).classList.add("active");
+    if (btn.dataset.tab === "reports") setTimeout(renderCharts, 50);
+    if (btn.dataset.tab === "history") renderHistory();
+  });
+});
+
+/* ========================================================================
+   WEATHER HELPERS
+   ====================================================================== */
+function spraySuitability(w) {
+  if (!w) return { level: "good", label: "Good for spraying" };
+  if (w.wind > 10 || w.humidity > 90 || w.humidity < 30) {
+    return { level: "unsafe", label: `Unsafe — wind ${w.wind} mph, humidity ${w.humidity}%` };
+  }
+  if (w.wind > 8) return { level: "caution", label: `Caution — wind ${w.wind} mph` };
+  return { level: "good", label: "Good for spraying" };
+}
+
+/* ========================================================================
+   FIELD TASKS
+   ====================================================================== */
+function renderTasks() {
+  const grid = document.getElementById("task-grid");
+  grid.innerHTML = "";
+  tasks.forEach(task => {
+    const cfg = STATUS_CONFIG[task.status] || STATUS_CONFIG["Not Started"];
+    const w = weatherByField[task.field];
+    let weatherChip = "";
+    if (task.task === "Spraying" && w) {
+      const s = spraySuitability(w);
+      if (s.level === "unsafe") weatherChip = `<span class="warn-chip" title="${s.label}">⚠ Spray hold</span>`;
+      else if (s.level === "caution") weatherChip = `<span class="caution-chip" title="${s.label}">⚠ Wind caution</span>`;
+    }
+    // Live rate-controller readout when in progress and machine is on the field
+    let liveBlock = "";
+    if (task.status === "In Progress") {
+      const m = machineForField(task.field);
+      if (m && m.app) {
+        const a = m.app;
+        const pctDone = Math.min(100, (a.appliedAcres / task.acres) * 100);
+        let detail = "";
+        if (a.type === "spray" || a.type === "fert") {
+          detail = `${a.actualRate.toFixed(1)} ${a.unit} · ${a.product}`;
+        } else if (a.type === "plant") {
+          detail = `${a.actualRate.toLocaleString()} ${a.unit} · ${a.variety} · ${a.depth.toFixed(1)}" depth`;
+        } else if (a.type === "harvest") {
+          detail = `${a.yieldRate.toFixed(0)} bu/ac · ${a.moisture.toFixed(1)}% moisture`;
+        }
+        liveBlock = `
+          <div style="margin-top:10px;padding:10px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;font-size:12px">
+            <div style="font-weight:600;color:#1e40af;margin-bottom:4px">📡 Live from ${m.id}</div>
+            <div style="color:#1e3a8a">${detail}</div>
+            <div style="margin-top:6px"><div class="bar" style="background:#dbeafe"><div class="bar-fill bar-good" style="width:${pctDone}%"></div></div></div>
+            <div style="font-size:11px;color:#1e40af;margin-top:3px;text-align:right">${a.appliedAcres.toFixed(1)} / ${task.acres} ac (${Math.round(pctDone)}%)</div>
+          </div>
+        `;
+      }
+    }
+    const card = document.createElement("div");
+    card.className = "card";
+    card.innerHTML = `
+      <div class="field-name">${task.field} <span style="font-size:13px;color:var(--muted);font-weight:400">${w ? w.icon + " " + w.temp + "°F" : ""}</span></div>
+      <div class="meta">Task: ${task.task}</div>
+      <div class="meta">Crew: ${task.crew}</div>
+      <div class="meta">Customer: ${task.customer} · ${task.acres} ac</div>
+      <span class="badge ${cfg.badge}">${task.status}</span>${weatherChip}
+      ${liveBlock}
+      <div class="actions">
+        ${cfg.next.map(s => {
+          const b = BUTTON_CONFIG[s];
+          return `<button class="${b.cls}" data-id="${task.id}" data-next="${s}"
+                          aria-label="${b.label} ${task.task} on ${task.field}">${b.label}</button>`;
+        }).join("")}
+      </div>
+    `;
+    grid.appendChild(card);
+  });
+  grid.querySelectorAll("button[data-id]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const id = parseInt(btn.dataset.id, 10);
+      updateStatus(id, btn.dataset.next);
+    });
+  });
+}
+
+function updateStatus(id, newStatus) {
+  const task = tasks.find(t => t.id === id);
+  if (!task) return;
+  const oldStatus = task.status;
+  tasks = tasks.map(t => t.id === id ? { ...t, status: newStatus, invoiced: t.invoiced || false } : t);
+  save(STORAGE_KEYS.tasks, tasks);
+
+  // Log status change
+  logEvent("task", task.field,
+    `${task.task} on ${task.field}: ${oldStatus} → ${newStatus}`,
+    { taskId: task.id, oldStatus, newStatus, customer: task.customer, acres: task.acres });
+
+  // If completing a Spraying, Fertilizing, or Planting job, prompt for application record
+  if (newStatus === "Completed" && (task.task === "Spraying" || task.task === "Fertilizing" || task.task === "Planting")) {
+    openAppModal(task);
+  }
+
+  renderTasks();
+  renderQB();
+}
+
+/* ========================================================================
+   APPLICATION RECORD MODAL
+   ====================================================================== */
+function openAppModal(task) {
+  pendingApplicationTask = task;
+  document.getElementById("app-modal-sub").textContent =
+    `${task.task} on ${task.field} (${task.customer}, ${task.acres} ac)`;
+
+  const machine = machineForField(task.field) || [...jdMachines, ...caseMachines].find(m => m.field === task.field);
+  const a = machine && machine.app;
+  const sourceBadge = document.getElementById("app-modal-source");
+
+  // Title varies by task type
+  document.getElementById("app-modal-title").textContent = task.task === "Planting"
+    ? "Log planting record" : `Log ${task.task.toLowerCase()} record`;
+
+  // Configure labels + values per task type
+  if (task.task === "Planting") {
+    document.getElementById("lbl-product").textContent    = "Seed variety";
+    document.getElementById("lbl-epa").textContent        = "Seed treatment";
+    document.getElementById("lbl-rate").textContent       = "Population (seeds/ac)";
+    document.getElementById("lbl-applicator").textContent = "Operator";
+    document.getElementById("lbl-license").textContent    = "Depth (in)";
+    document.getElementById("app-product").placeholder    = "e.g. DKC62-08RIB";
+    document.getElementById("app-epa").placeholder        = "e.g. Acceleron";
+    document.getElementById("app-rate").placeholder       = "34000";
+    document.getElementById("app-license").placeholder    = "2.0";
+  } else {
+    document.getElementById("lbl-product").textContent    = "Product / chemical name";
+    document.getElementById("lbl-epa").textContent        = "EPA Reg #";
+    document.getElementById("lbl-rate").textContent       = "Rate (per acre)";
+    document.getElementById("lbl-applicator").textContent = "Applicator";
+    document.getElementById("lbl-license").textContent    = "License #";
+    document.getElementById("app-product").placeholder    = "e.g. Roundup PowerMAX 3";
+    document.getElementById("app-epa").placeholder        = "524-579";
+    document.getElementById("app-rate").placeholder       = task.task === "Fertilizing" ? "20 gal/ac" : "32 fl oz/ac";
+    document.getElementById("app-license").placeholder    = "IA-CA-12345";
+  }
+
+  // Auto-fill from equipment if available
+  if (a && machine.state !== "offline") {
+    if (task.task === "Planting" && a.type === "plant") {
+      document.getElementById("app-product").value     = a.variety || "";
+      document.getElementById("app-epa").value         = a.treatment || "";
+      document.getElementById("app-rate").value        = a.actualRate ? `${Math.round(a.actualRate)} ${a.unit}` : "";
+      document.getElementById("app-applicator").value  = machine.operator || "";
+      document.getElementById("app-license").value     = a.depth ? a.depth.toFixed(1) : "";
+      sourceBadge.style.display = "block";
+      sourceBadge.innerHTML = `📡 <strong>Auto-filled from ${machine.id}</strong> · planter monitor reported ${a.appliedAcres.toFixed(1)} ac at avg ${Math.round(a.actualRate).toLocaleString()} ${a.unit}, ${a.depth.toFixed(1)}" depth`;
+    } else if ((task.task === "Spraying" || task.task === "Fertilizing") && (a.type === "spray" || a.type === "fert")) {
+      document.getElementById("app-product").value     = a.product || "";
+      document.getElementById("app-epa").value         = a.epa || "—";
+      document.getElementById("app-rate").value        = `${a.actualRate.toFixed(1)} ${a.unit}`;
+      document.getElementById("app-applicator").value  = machine.operator || "";
+      document.getElementById("app-license").value     = "";
+      sourceBadge.style.display = "block";
+      sourceBadge.innerHTML = `📡 <strong>Auto-filled from ${machine.id}</strong> · rate controller reported ${a.appliedAcres.toFixed(1)} ac applied, avg ${a.actualRate.toFixed(1)} ${a.unit} (target ${a.targetRate})`;
+    } else {
+      sourceBadge.style.display = "none";
+      document.getElementById("app-product").value = "";
+      document.getElementById("app-epa").value = "";
+      document.getElementById("app-rate").value = "";
+      document.getElementById("app-applicator").value = "";
+      document.getElementById("app-license").value = "";
+    }
+  } else {
+    sourceBadge.style.display = "none";
+    document.getElementById("app-product").value = "";
+    document.getElementById("app-epa").value = "";
+    document.getElementById("app-rate").value = "";
+    document.getElementById("app-applicator").value = "";
+    document.getElementById("app-license").value = "";
+  }
+  document.getElementById("app-notes").value = "";
+  document.getElementById("app-modal").classList.add("show");
+  setTimeout(() => document.getElementById("app-product").focus(), 50);
+}
+
+function closeAppModal() {
+  document.getElementById("app-modal").classList.remove("show");
+  pendingApplicationTask = null;
+}
+
+document.getElementById("app-skip").addEventListener("click", closeAppModal);
+document.getElementById("app-save").addEventListener("click", () => {
+  const t = pendingApplicationTask;
+  if (!t) { closeAppModal(); return; }
+  const w = weatherByField[t.field] || {};
+  const machine = machineForField(t.field) || [...jdMachines, ...caseMachines].find(m => m.field === t.field);
+  const wasAutofilled = machine && machine.app && document.getElementById("app-modal-source").style.display === "block";
+
+  const rec = {
+    id: uid(),
+    date: new Date().toISOString().slice(0, 10),
+    field: t.field, taskType: t.task,
+    notes: document.getElementById("app-notes").value || "",
+    weather: { wind: w.wind, temp: w.temp, humidity: w.humidity },
+    source: wasAutofilled ? `equipment:${machine.id}` : "manual"
+  };
+
+  if (t.task === "Planting") {
+    rec.variety    = document.getElementById("app-product").value || "—";
+    rec.treatment  = document.getElementById("app-epa").value || "—";
+    rec.population = document.getElementById("app-rate").value || "—";
+    rec.operator   = document.getElementById("app-applicator").value || "—";
+    rec.depth      = document.getElementById("app-license").value || "—";
+    if (wasAutofilled && machine.app) {
+      rec.equipment = machine.id;
+      rec.appliedAcres = machine.app.appliedAcres;
+      rec.downforce = machine.app.downforce;
+    }
+  } else {
+    rec.product    = document.getElementById("app-product").value || "—";
+    rec.epa        = document.getElementById("app-epa").value || "—";
+    rec.rate       = document.getElementById("app-rate").value || "—";
+    rec.applicator = document.getElementById("app-applicator").value || "—";
+    rec.license    = document.getElementById("app-license").value || "—";
+    if (wasAutofilled && machine.app) {
+      rec.equipment = machine.id;
+      rec.appliedAcres = machine.app.appliedAcres;
+      rec.targetRate = machine.app.targetRate;
+      rec.actualRate = machine.app.actualRate;
+      rec.totalApplied = machine.app.totalApplied;
+    }
+  }
+
+  applications.unshift(rec);
+  save(STORAGE_KEYS.applications, applications);
+  const summary = t.task === "Planting"
+    ? `${t.task} record — ${rec.variety} @ ${rec.population}`
+    : `${t.task} record — ${rec.product} @ ${rec.rate}`;
+  logEvent("application", t.field, summary + (wasAutofilled ? ` (📡 from ${machine.id})` : ""), rec);
+  closeAppModal();
+});
+
+/* ========================================================================
+   WEATHER PANEL
+   ====================================================================== */
+function renderWeather() {
+  const grid = document.getElementById("weather-grid");
+  grid.innerHTML = "";
+  Object.entries(weatherByField).forEach(([field, w]) => {
+    const s = spraySuitability(w);
+    const card = document.createElement("div");
+    card.className = "weather-card";
+    card.innerHTML = `
+      <div class="weather-top">
+        <div><div class="weather-field">${field}</div><div class="weather-cond">${w.cond}</div></div>
+        <div style="text-align:right">
+          <div class="weather-icon">${w.icon}</div><div class="weather-temp">${w.temp}°</div></div>
+      </div>
+      <div class="weather-stats">
+        <div><div class="lbl">Wind</div><div class="val">${w.wind} mph ${w.windDir}</div></div>
+        <div><div class="lbl">Humidity</div><div class="val">${w.humidity}%</div></div>
+        <div><div class="lbl">Soil temp (4")</div><div class="val">${w.soilTemp}°F</div></div>
+        <div><div class="lbl">Rain (7d)</div><div class="val">${w.rain7d}"</div></div>
+      </div>
+      <div class="spray-indicator spray-${s.level}">
+        ${s.level === "good" ? "✓" : "⚠"} ${s.label}
+      </div>
+      <div class="forecast">
+        ${forecast5d.map(f => `
+          <div class="forecast-day"><div class="d">${f.d}</div><div class="i">${f.i}</div><div class="t">${f.t}°</div></div>
+        `).join("")}
+      </div>
+    `;
+    grid.appendChild(card);
+  });
+}
+
+document.getElementById("snapshot-weather-btn").addEventListener("click", () => {
+  const today = new Date().toISOString().slice(0, 10);
+  let added = 0;
+  Object.entries(weatherByField).forEach(([field, w]) => {
+    if (weatherHistory.some(h => h.date === today && h.field === field)) return;
+    weatherHistory.push({
+      id: uid(), date: today, field,
+      temp: w.temp, cond: w.cond, wind: w.wind,
+      humidity: w.humidity, soilTemp: w.soilTemp, rain: 0
+    });
+    added++;
+  });
+  save(STORAGE_KEYS.weatherHistory, weatherHistory);
+  logEvent("weather", "—", `Snapshot recorded for ${added} field(s)`, { date: today, count: added });
+  alert(`Snapshotted weather for ${added} field${added === 1 ? "" : "s"}.`);
+});
+
+/* ========================================================================
+   MACHINE FLEET
+   ====================================================================== */
+function barClassFuel(v)  { return v > 50 ? "bar-good" : v > 25 ? "bar-warn" : "bar-bad"; }
+function barClassLoad(v)  { return v < 60 ? "bar-good" : v < 85 ? "bar-warn" : "bar-bad"; }
+
+function renderRateController(m) {
+  const a = m.app;
+  const ratePct = a.targetRate ? Math.min(120, (a.actualRate / a.targetRate) * 100) : 100;
+  const rateOff = a.targetRate ? Math.abs(a.actualRate - a.targetRate) / a.targetRate : 0;
+  const rateBarCls = rateOff < 0.03 ? "bar-good" : rateOff < 0.07 ? "bar-warn" : "bar-bad";
+  const titleIcon = ({ spray: "💧", fert: "🧪", plant: "🌽", harvest: "🌾", transplant: "🌱", drip: "💧", cool: "❄️" })[a.type] || "📡";
+  const titleLabel = ({ spray: "Spray rate controller", fert: "Fertilizer rate controller", plant: "Planter monitor", harvest: "Yield monitor", transplant: "Transplanter monitor", drip: "Drip irrigation controller", cool: "Cooler / reefer monitor" })[a.type] || "Rate controller";
+
+  let body = "";
+  if (a.type === "spray" || a.type === "fert") {
+    body = `
+      <div class="machine-meta" style="font-weight:600;color:var(--text);margin-top:8px">${a.product}${a.epa && a.epa !== "—" ? ` <span style="font-weight:400;color:var(--muted)">· EPA ${a.epa}</span>` : ""}</div>
+      <div class="stat-row">
+        <div class="stat-label"><span>Rate</span><span>${a.actualRate.toFixed(1)} / ${a.targetRate} ${a.unit}</span></div>
+        <div class="bar"><div class="bar-fill ${rateBarCls}" style="width:${ratePct}%"></div></div>
+      </div>
+      <div class="machine-meta" style="display:flex;justify-content:space-between;margin-top:6px">
+        <span>Applied: <strong>${a.appliedAcres.toFixed(1)} ac</strong></span>
+        <span>Tank: <strong>${Math.round(a.tankLevel)}%</strong></span>
+      </div>
+    `;
+  } else if (a.type === "plant") {
+    body = `
+      <div class="machine-meta" style="font-weight:600;color:var(--text);margin-top:8px">${a.variety} <span style="font-weight:400;color:var(--muted)">· ${a.treatment}</span></div>
+      <div class="stat-row">
+        <div class="stat-label"><span>Population</span><span>${a.actualRate.toLocaleString()} / ${a.targetRate.toLocaleString()} ${a.unit}</span></div>
+        <div class="bar"><div class="bar-fill ${rateBarCls}" style="width:${ratePct}%"></div></div>
+      </div>
+      <div class="machine-meta" style="display:flex;justify-content:space-between;margin-top:6px">
+        <span>Depth: <strong>${a.depth.toFixed(1)}"</strong></span>
+        <span>Downforce: <strong>${a.downforce} lb</strong></span>
+        <span>Planted: <strong>${a.appliedAcres.toFixed(1)} ac</strong></span>
+      </div>
+    `;
+  } else if (a.type === "harvest") {
+    body = `
+      <div class="machine-meta" style="font-weight:600;color:var(--text);margin-top:8px">${a.crop} <span style="font-weight:400;color:var(--muted)">· ${a.header}</span></div>
+      <div class="machine-meta">Yield: <strong>${a.yieldRate.toFixed(0)} bu/ac</strong> · Moisture: ${a.moisture.toFixed(1)}%</div>
+      <div class="machine-meta">Total: <strong>${a.totalBushels.toLocaleString()} bu</strong></div>
+    `;
+  } else if (a.type === "transplant") {
+    const plantPct = Math.min(100, (a.plantsPlanted / a.targetPlants) * 100);
+    body = `
+      <div class="machine-meta" style="font-weight:600;color:var(--text);margin-top:8px">${a.crop} · ${a.variety}</div>
+      <div class="machine-meta">In-row: <strong>${a.spacing}"</strong> · Row: <strong>${a.rowSpacing}"</strong> · Beds: <strong>${a.beds}</strong></div>
+      <div class="stat-row">
+        <div class="stat-label"><span>Plants set</span><span>${a.plantsPlanted.toLocaleString()} / ${a.targetPlants.toLocaleString()}</span></div>
+        <div class="bar"><div class="bar-fill bar-good" style="width:${plantPct}%"></div></div>
+      </div>
+      <div class="machine-meta">Transplanted: <strong>${a.appliedAcres.toFixed(1)} ac</strong></div>
+    `;
+  } else if (a.type === "drip") {
+    body = `
+      <div class="machine-meta" style="font-weight:600;color:var(--text);margin-top:8px">${a.crop} · drip system</div>
+      <div class="machine-meta">Active zones: <strong>${a.zoneActive} / ${a.zonesTotal}</strong> · Total water YTD: <strong>${a.totalGal.toLocaleString()} gal</strong></div>
+      <div class="machine-meta" style="color:var(--muted);font-size:11px">Last run: ${a.lastRun}</div>
+    `;
+  } else if (a.type === "cool") {
+    const tempOk = Math.abs(a.coolerTemp - a.setpoint) <= 2;
+    body = `
+      <div class="machine-meta" style="font-weight:600;color:var(--text);margin-top:8px">${a.crop} · cooler</div>
+      <div class="machine-meta">Temp: <strong style="color:${tempOk ? "var(--accent)" : "var(--danger)"}">${a.coolerTemp}°F</strong> (setpoint ${a.setpoint}°F) · Cases: <strong>${a.casesLoaded} / ${a.capacity}</strong></div>
+      <div class="machine-meta" style="color:var(--muted);font-size:11px">Last delivery: ${a.lastDelivery}</div>
+    `;
+  }
+  return `
+    <div style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--border)">
+      <div class="machine-meta" style="font-size:11px;text-transform:uppercase;letter-spacing:0.04em;font-weight:600;color:var(--info)">📡 ${titleIcon} ${titleLabel}</div>
+      ${body}
+    </div>
+  `;
+}
+
+function machineForField(field) {
+  return [...jdMachines, ...caseMachines, ...produceMachines].find(m => m.field === field && m.state === "running" && m.app);
+}
+function allMachines() { return [...jdMachines, ...caseMachines, ...produceMachines]; }
+
+function renderMachines(containerId, list) {
+  const c = document.getElementById(containerId);
+  c.innerHTML = "";
+  list.forEach(m => {
+    const card = document.createElement("div");
+    card.className = "machine-card" + (m.state === "offline" ? " offline" : "");
+    const stateLabel = m.state === "running" ? "🟢 Running" : m.state === "idle" ? "🟡 Idle" : "⚫ Offline";
+    const stateCls = m.state === "running" ? "state-running" : m.state === "idle" ? "state-idle" : "state-offline";
+    card.innerHTML = `
+      <div class="machine-header">
+        <div><div class="machine-name">${m.model}</div><div class="machine-meta">${m.id}</div></div>
+        <span class="machine-state ${stateCls}">${stateLabel}</span>
+      </div>
+      <div class="machine-meta">Field: ${m.field}</div>
+      <div class="machine-meta">Operator: ${m.operator}</div>
+      <div class="machine-meta">Engine hours: ${m.hours.toLocaleString()}</div>
+      ${m.state === "offline" ? `<div class="machine-meta">Last sync: ${m.lastSync}</div>` : `
+      <div class="machine-meta">Speed: ${m.speed.toFixed(1)} mph</div>
+      <div class="stat-row">
+        <div class="stat-label"><span>Fuel</span><span>${Math.round(m.fuel)}%</span></div>
+        <div class="bar"><div class="bar-fill ${barClassFuel(m.fuel)}" style="width:${m.fuel}%"></div></div>
+      </div>
+      <div class="stat-row">
+        <div class="stat-label"><span>Engine load</span><span>${Math.round(m.load)}%</span></div>
+        <div class="bar"><div class="bar-fill ${barClassLoad(m.load)}" style="width:${m.load}%"></div></div>
+      </div>
+      ${m.app && m.state === "running" ? renderRateController(m) : ""}`}
+    `;
+    c.appendChild(card);
+  });
+}
+
+function renderFleet() {
+  renderMachines("jd-machines", jdMachines);
+  renderMachines("case-machines", caseMachines);
+  renderMachines("produce-machines", produceMachines);
+}
+
+setInterval(() => {
+  allMachines().forEach(m => {
+    if (m.state !== "running") return;
+    m.speed = Math.max(0, m.speed + (Math.random() - 0.5) * 0.6);
+    m.fuel  = Math.max(0, m.fuel - Math.random() * 0.4);
+    m.load  = Math.max(0, Math.min(100, m.load + (Math.random() - 0.5) * 6));
+    if (m.app) {
+      const a = m.app;
+      const acresPerTick = (m.speed * 30 / 60) / 3600 * 3 * 12;
+      if (a.type === "spray" || a.type === "fert") {
+        a.actualRate = Math.max(0, a.targetRate + (Math.random() - 0.5) * a.targetRate * 0.04);
+        a.appliedAcres += acresPerTick * 0.3;
+        a.totalApplied += a.actualRate * (acresPerTick * 0.3);
+        a.tankLevel = Math.max(0, a.tankLevel - 0.15);
+      } else if (a.type === "plant") {
+        a.actualRate = Math.round(a.targetRate + (Math.random() - 0.5) * 600);
+        a.appliedAcres += acresPerTick * 0.4;
+        a.depth = Math.max(1.5, Math.min(2.5, a.depth + (Math.random() - 0.5) * 0.05));
+      } else if (a.type === "transplant") {
+        a.plantsPlanted += Math.round(8 + Math.random() * 6);
+        a.appliedAcres += acresPerTick * 0.15;
+      }
+    }
+  });
+  if (document.getElementById("panel-fleet").classList.contains("active")) renderFleet();
+  if (document.getElementById("panel-tasks").classList.contains("active")) renderTasks();
+}, 3000);
+
+document.getElementById("jd-connect").addEventListener("click", () => {
+  document.getElementById("jd-status").textContent = "Connected · OAuth token valid · Syncing every 60s";
+  logEvent("system", "—", "John Deere Operations Center connected");
+});
+document.getElementById("case-connect").addEventListener("click", () => {
+  document.getElementById("case-status").textContent = "Connected · OAuth token valid · Syncing every 60s";
+  logEvent("system", "—", "Case IH AFS Connect connected");
+});
+
+/* ========================================================================
+   QUICKBOOKS
+   ====================================================================== */
+function fmt(n) { return "$" + Math.abs(n).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 }); }
+
+function logSyncEntry(direction, msg) {
+  const log = document.getElementById("qb-log");
+  const t = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const arrow = direction === "out" ? "→ QB" : direction === "in" ? "← QB" : "·";
+  const div = document.createElement("div");
+  div.className = "log-entry";
+  div.innerHTML = `<span class="log-time">${t}</span><span class="log-arrow">${arrow}</span><span>${msg}</span>`;
+  log.prepend(div);
+}
+
+function renderQB() {
+  const open = qbInvoices.filter(i => i.status === "open").reduce((s,i) => s + i.amount, 0);
+  const overdue = qbInvoices.filter(i => i.status === "overdue").reduce((s,i) => s + i.amount, 0);
+  const expenses = qbExpenses.reduce((s,e) => s + Math.abs(e.amount), 0);
+  document.getElementById("qb-open").textContent = fmt(open);
+  document.getElementById("qb-overdue").textContent = fmt(overdue);
+  document.getElementById("qb-expenses").textContent = fmt(expenses);
+
+  const push = document.getElementById("qb-push-list");
+  push.innerHTML = "";
+  const pushable = tasks.filter(t => t.status === "Completed" && !t.invoiced);
+  if (pushable.length === 0) {
+    push.innerHTML = `<div class="qb-row" style="color:var(--muted)">No completed tasks pending invoice.</div>`;
+  } else {
+    pushable.forEach(t => {
+      const est = (TASK_RATES[t.task] || 25) * t.acres;
+      const row = document.createElement("div");
+      row.className = "qb-row";
+      row.innerHTML = `
+        <div><div class="who">${t.field} · ${t.task}</div><div class="when">${t.customer} · ${t.acres} ac</div></div>
+        <div style="display:flex;align-items:center;gap:10px">
+          <span class="amt amt-pos">${fmt(est)}</span>
+          <button class="btn-qb" data-task="${t.id}">Send →</button>
+        </div>
+      `;
+      push.appendChild(row);
+    });
+    push.querySelectorAll("button[data-task]").forEach(btn => {
+      btn.addEventListener("click", () => sendInvoice(parseInt(btn.dataset.task, 10)));
+    });
+  }
+
+  const pull = document.getElementById("qb-pull-list");
+  pull.innerHTML = "";
+  qbInvoices.forEach(i => {
+    const row = document.createElement("div");
+    row.className = "qb-row";
+    row.innerHTML = `
+      <div><div class="who">${i.id} · ${i.customer}<span class="qb-status ${i.status}">${i.status}</span></div>
+        <div class="when">Due ${i.due}</div></div>
+      <div class="amt amt-pos">${fmt(i.amount)}</div>
+    `;
+    pull.appendChild(row);
+  });
+  qbExpenses.forEach(e => {
+    const row = document.createElement("div");
+    row.className = "qb-row";
+    row.innerHTML = `
+      <div><div class="who">${e.id} · ${e.vendor}</div><div class="when">${e.when}</div></div>
+      <div class="amt amt-neg">−${fmt(e.amount)}</div>
+    `;
+    pull.appendChild(row);
+  });
+
+  renderKPIs();
+}
+
+function sendInvoice(taskId) {
+  if (!qbConnected) {
+    logSyncEntry("·", "⚠ QuickBooks not connected — connect first to push invoices.");
+    alert("Connect QuickBooks first to send invoices.");
+    return;
+  }
+  const t = tasks.find(x => x.id === taskId);
+  if (!t) return;
+  const amount = (TASK_RATES[t.task] || 25) * t.acres;
+  const inv = { id: "INV-" + (nextInvoiceNum++), customer: t.customer, amount, due: "Jun 06, 2026", status: "open" };
+  qbInvoices.unshift(inv);
+  tasks = tasks.map(x => x.id === taskId ? { ...x, invoiced: true } : x);
+  save(STORAGE_KEYS.tasks, tasks);
+  logSyncEntry("out", `Pushed invoice ${inv.id} — ${t.field} ${t.task} (${fmt(amount)}) for ${t.customer}`);
+  logEvent("system", t.field, `Invoice ${inv.id} pushed to QuickBooks (${fmt(amount)})`, { taskId, invoiceId: inv.id });
+  renderQB();
+}
+
+document.getElementById("qb-connect").addEventListener("click", () => {
+  qbConnected = !qbConnected;
+  document.getElementById("qb-status").textContent = qbConnected
+    ? "Connected · OAuth token valid · Last sync just now"
+    : "Not connected";
+  logSyncEntry(qbConnected ? "in" : "·", qbConnected ? "Connected to QuickBooks Online — pulled 4 invoices, 3 expenses." : "Disconnected.");
+  logEvent("system", "—", qbConnected ? "QuickBooks Online connected" : "QuickBooks disconnected");
+});
+
+/* ========================================================================
+   HISTORY
+   ====================================================================== */
+let activeHistTab = "timeline";
+
+document.querySelectorAll(".hist-tab").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".hist-tab").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    activeHistTab = btn.dataset.htab;
+    renderHistory();
+  });
+});
+document.getElementById("hist-filter-field").addEventListener("change", renderHistory);
+document.getElementById("hist-filter-range").addEventListener("change", renderHistory);
+
+function populateFieldFilter() {
+  const sel = document.getElementById("hist-filter-field");
+  sel.innerHTML = `<option value="">All fields</option>` + FIELDS.map(f => `<option>${f}</option>`).join("");
+}
+
+function filterByDateField(arr, dateKey) {
+  const range = document.getElementById("hist-filter-range").value;
+  const field = document.getElementById("hist-filter-field").value;
+  let list = arr.slice();
+  if (field) list = list.filter(x => x.field === field);
+  if (range !== "all") {
+    const cutoff = Date.now() - parseInt(range, 10) * 86400000;
+    list = list.filter(x => new Date(x[dateKey]).getTime() >= cutoff);
+  }
+  return list;
+}
+
+function renderHistory() {
+  const totalEvents = events.length;
+  const totalApps = applications.length;
+  const totalWeather = weatherHistory.length;
+  const totalYields = yields_.length;
+  document.getElementById("hist-summary").textContent =
+    `${totalEvents} events · ${totalApps} application records · ${totalWeather} weather snapshots · ${totalYields} yield records`;
+
+  const stats = document.getElementById("hist-stats");
+  stats.innerHTML = `
+    <div class="stat-pill"><strong>${totalEvents}</strong> events logged</div>
+    <div class="stat-pill"><strong>${totalApps}</strong> applications recorded</div>
+    <div class="stat-pill"><strong>${totalWeather}</strong> weather snapshots</div>
+    <div class="stat-pill"><strong>${totalYields}</strong> yield records</div>
+  `;
+
+  const out = document.getElementById("hist-content");
+  if (activeHistTab === "timeline") out.innerHTML = renderTimeline();
+  else if (activeHistTab === "applications") out.innerHTML = renderApplications();
+  else if (activeHistTab === "weather-history") out.innerHTML = renderWeatherHistory();
+  else if (activeHistTab === "yields") out.innerHTML = renderYields();
+}
+
+function renderTimeline() {
+  const list = filterByDateField(events, "timestamp").slice(0, 100);
+  if (list.length === 0) return `<div class="hist-section"><div style="color:var(--muted)">No events match filters.</div></div>`;
+  return `<div class="hist-section"><h4>Event timeline (${list.length})</h4>` +
+    list.map(e => `
+      <div class="hist-row">
+        <div class="hist-date">${e.timestamp.slice(0, 10)}<br><span style="font-size:11px">${e.timestamp.slice(11, 16)}</span></div>
+        <div>
+          <div><span class="hist-event-tag tag-${e.type}">${e.type}</span> <strong>${e.field}</strong></div>
+          <div style="color:var(--muted);margin-top:2px">${e.summary}</div>
+        </div>
+        <div></div>
+      </div>
+    `).join("") + `</div>`;
+}
+
+function renderApplications() {
+  const list = filterByDateField(applications, "date");
+  if (list.length === 0) return `<div class="hist-section"><div style="color:var(--muted)">No application records match filters.</div></div>`;
+  return `<div class="hist-section"><h4>Application &amp; planting records — EPA / state compliance log (${list.length})</h4>` +
+    list.map(a => {
+      const isPlanting = a.taskType === "Planting";
+      const sourceTag = a.source && a.source.startsWith("equipment")
+        ? `<span style="font-size:10px;background:#dbeafe;color:#1e40af;padding:1px 6px;border-radius:999px;margin-left:6px">📡 ${a.source.replace("equipment:", "")}</span>`
+        : "";
+      const main = isPlanting
+        ? `<div style="color:var(--muted);margin-top:2px">${a.variety || "—"} <span style="color:#6b7280">·</span> ${a.population || "—"}</div>
+           <div style="color:var(--muted);font-size:12px;margin-top:2px">Treatment: ${a.treatment || "—"} · Depth: ${a.depth || "—"}" · Operator: ${a.operator || "—"}</div>`
+        : `<div style="color:var(--muted);margin-top:2px">${a.product || "—"} @ ${a.rate || "—"}</div>
+           <div style="color:var(--muted);font-size:12px;margin-top:2px">EPA ${a.epa || "—"} · ${a.applicator || "—"} ${a.license ? "(" + a.license + ")" : ""}</div>`;
+      return `
+        <div class="hist-row" style="grid-template-columns: 100px 1fr 200px">
+          <div class="hist-date">${a.date}</div>
+          <div>
+            <div><strong>${a.field}</strong> · ${a.taskType}${sourceTag}</div>
+            ${main}
+            ${a.appliedAcres ? `<div style="color:var(--muted);font-size:11px;margin-top:2px">${a.appliedAcres.toFixed(1)} ac applied${a.actualRate && a.targetRate ? ` · target ${a.targetRate}, actual ${a.actualRate.toFixed(1)}` : ""}</div>` : ""}
+          </div>
+          <div style="font-size:12px;color:var(--muted);text-align:right">
+            ${a.weather ? `Wind ${a.weather.wind || "—"} mph<br>${a.weather.temp || "—"}°F · ${a.weather.humidity || "—"}% RH` : ""}
+          </div>
+        </div>
+      `;
+    }).join("") + `</div>`;
+}
+
+function renderWeatherHistory() {
+  const list = filterByDateField(weatherHistory, "date").sort((a, b) => b.date.localeCompare(a.date));
+  if (list.length === 0) return `<div class="hist-section"><div style="color:var(--muted)">No weather snapshots match filters.</div></div>`;
+  return `<div class="hist-section"><h4>Daily weather history (${list.length} snapshots)</h4>` +
+    list.slice(0, 200).map(w => `
+      <div class="hist-row" style="grid-template-columns: 100px 80px 1fr">
+        <div class="hist-date">${w.date}</div>
+        <div><strong>${w.field}</strong></div>
+        <div style="color:var(--muted)">
+          ${w.temp}°F · ${w.cond} · wind ${w.wind} mph · ${w.humidity}% RH · soil ${w.soilTemp}°F${w.rain ? ` · ${w.rain}" rain` : ""}
+        </div>
+      </div>
+    `).join("") + `</div>`;
+}
+
+function renderYields() {
+  const list = filterByDateField(yields_, "date");
+  if (list.length === 0) return `<div class="hist-section"><div style="color:var(--muted)">No yield records match filters.</div></div>`;
+  const totalBu = list.filter(y => y.totalBu).reduce((s, y) => s + y.totalBu, 0);
+  const totalLbs = list.filter(y => y.lbs).reduce((s, y) => s + y.lbs, 0);
+  const totalCases = list.filter(y => y.cases).reduce((s, y) => s + y.cases, 0);
+  const summary = [
+    totalBu > 0 ? `${totalBu.toLocaleString()} bu` : null,
+    totalLbs > 0 ? `${totalLbs.toLocaleString()} lb` : null,
+    totalCases > 0 ? `${totalCases.toLocaleString()} cases` : null
+  ].filter(Boolean).join(" · ");
+  return `<div class="hist-section"><h4>Yield + pack-out records — ${list.length} entries · ${summary}</h4>` +
+    list.map(y => {
+      const isProduce = y.lot != null;
+      if (isProduce) {
+        return `
+          <div class="hist-row" style="grid-template-columns: 100px 1fr 200px">
+            <div class="hist-date">${y.date}</div>
+            <div>
+              <div><strong>${y.field}</strong> · ${y.crop}${y.pickNum ? ` · pick #${y.pickNum}` : ""} <span style="font-size:10px;background:#fce7f3;color:#9d174d;padding:1px 6px;border-radius:999px;margin-left:4px">${y.grade}</span></div>
+              <div style="color:var(--muted);margin-top:2px">${y.cases ? y.cases + " " + y.packType + " · " : ""}${y.lbs.toLocaleString()} lb · ${y.buyer}</div>
+              <div style="color:var(--muted);font-size:11px;margin-top:2px">Lot ${y.lot} · cooler ${y.coolerTemp}°F${y.notes ? " · " + y.notes : ""}</div>
+            </div>
+            <div style="font-size:11px;color:var(--muted);text-align:right">${y.lbs.toLocaleString()} lb<br>${y.cases ? y.cases + " cases" : "bulk"}</div>
+          </div>
+        `;
+      }
+      return `
+        <div class="hist-row" style="grid-template-columns: 100px 1fr 160px">
+          <div class="hist-date">${y.date}</div>
+          <div>
+            <div><strong>${y.field}</strong> · ${y.crop}</div>
+            <div style="color:var(--muted);margin-top:2px">${y.bpa} bu/ac · ${y.totalBu.toLocaleString()} bu total</div>
+          </div>
+          <div style="font-size:12px;color:var(--muted);text-align:right">
+            ${y.moisture}% moisture<br>TW ${y.testWeight} lb/bu
+          </div>
+        </div>
+      `;
+    }).join("") + `</div>`;
+}
+
+document.getElementById("reset-data-btn").addEventListener("click", () => {
+  if (!confirm("This will wipe all locally-stored history and re-seed the demo data. Continue?")) return;
+  Object.values(STORAGE_KEYS).forEach(k => localStorage.removeItem(k));
+  location.reload();
+});
+
+document.getElementById("export-data-btn").addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify({
+    exportedAt: new Date().toISOString(),
+    tasks, events, applications, weatherHistory, yields: yields_
+  }, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `agops-export-${new Date().toISOString().slice(0,10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+});
+
+/* ========================================================================
+   REPORTS
+   ====================================================================== */
+function renderKPIs() {
+  const oneWeekAgo = Date.now() - 7 * 86400000;
+  const recentCompletes = events.filter(e =>
+    e.type === "task" && e.summary.includes("Completed") && new Date(e.timestamp).getTime() >= oneWeekAgo
+  );
+  const acresThisWeek = recentCompletes.reduce((s, e) => s + (e.details && e.details.acres || 0), 0)
+    || tasks.filter(t => t.status === "Completed").reduce((s, t) => s + t.acres, 0);
+  document.getElementById("kpi-acres").textContent = acresThisWeek.toLocaleString() + " ac";
+
+  const revYTD = qbInvoices.filter(i => i.status !== "overdue").reduce((s,i) => s + i.amount, 0) + 38400;
+  document.getElementById("kpi-rev").textContent = fmt(revYTD);
+
+  const all = [...jdMachines, ...caseMachines];
+  const util = Math.round(100 * all.filter(m => m.state === "running").length / all.length);
+  document.getElementById("kpi-util").textContent = util + "%";
+
+  const ar = qbInvoices.filter(i => i.status === "open" || i.status === "overdue").reduce((s,i) => s + i.amount, 0);
+  document.getElementById("kpi-ar").textContent = fmt(ar);
+  const arCount = qbInvoices.filter(i => i.status === "open" || i.status === "overdue").length;
+  document.getElementById("kpi-ar-trend").textContent = arCount + " invoice" + (arCount === 1 ? "" : "s");
+}
+
+let charts = {};
+function renderCharts() {
+  if (typeof Chart === "undefined") return;
+
+  const acresByWeekMap = {};
+  events.filter(e => e.type === "task" && e.details && e.details.acres).forEach(e => {
+    const wk = weekBucket(e.timestamp);
+    acresByWeekMap[wk] = (acresByWeekMap[wk] || 0) + e.details.acres;
+  });
+  const weekLabels = [];
+  const weekData = [];
+  for (let i = 7; i >= 0; i--) {
+    const d = new Date(Date.now() - i * 7 * 86400000);
+    const k = weekBucket(d.toISOString());
+    weekLabels.push(i === 0 ? "This wk" : `W-${i}`);
+    weekData.push(acresByWeekMap[k] || 0);
+  }
+  if (charts.acres) charts.acres.destroy();
+  charts.acres = new Chart(document.getElementById("chart-acres"), {
+    type: "bar",
+    data: { labels: weekLabels, datasets: [{ label: "Acres", data: weekData, backgroundColor: "#16a34a", borderRadius: 6 }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+  });
+
+  const byCust = {};
+  qbInvoices.forEach(i => { byCust[i.customer] = (byCust[i.customer] || 0) + i.amount; });
+  if (charts.rev) charts.rev.destroy();
+  charts.rev = new Chart(document.getElementById("chart-rev"), {
+    type: "doughnut",
+    data: { labels: Object.keys(byCust),
+      datasets: [{ data: Object.values(byCust), backgroundColor: ["#16a34a", "#2563eb", "#f59e0b", "#8b5cf6"] }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: "bottom" } } }
+  });
+
+  const monthMap = {};
+  applications.forEach(a => {
+    const m = a.date.slice(0, 7);
+    monthMap[m] = (monthMap[m] || 0) + 1;
+  });
+  const months = Object.keys(monthMap).sort();
+  if (charts.inputs) charts.inputs.destroy();
+  charts.inputs = new Chart(document.getElementById("chart-inputs"), {
+    type: "bar",
+    data: { labels: months,
+      datasets: [{ label: "Applications", data: months.map(m => monthMap[m]), backgroundColor: "#f59e0b", borderRadius: 6 }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+  });
+
+  const allM = [...jdMachines, ...caseMachines];
+  if (charts.util) charts.util.destroy();
+  charts.util = new Chart(document.getElementById("chart-util"), {
+    type: "bar",
+    data: { labels: allM.map(m => m.id),
+      datasets: [{ label: "Engine hours", data: allM.map(m => m.hours),
+        backgroundColor: allM.map(m => m.id.startsWith("JD") ? "#367c2b" : "#c8102e"), borderRadius: 6 }] },
+    options: { responsive: true, maintainAspectRatio: false, indexAxis: "y", plugins: { legend: { display: false } } }
+  });
+}
+
+function weekBucket(iso) {
+  const d = new Date(iso);
+  const dayMs = 86400000;
+  const onejan = new Date(d.getFullYear(), 0, 1);
+  const week = Math.ceil((((d - onejan) / dayMs) + onejan.getDay() + 1) / 7);
+  return `${d.getFullYear()}-W${week}`;
+}
+
+/* ========================================================================
+   MAPS — SVG generation + downloads
+   ====================================================================== */
+const FIELD_MAP_DATA = {
+  "Field A": { acres: 120, soil: "Webster silty clay loam",  crop: "Corn",        centroid: "42.0312° N, 93.6249° W", shape: "rect",      type: "grain" },
+  "Field B": { acres: 80,  soil: "Clarion loam",              crop: "Soybeans",    centroid: "42.0341° N, 93.6298° W", shape: "L",         type: "grain" },
+  "Field C": { acres: 95,  soil: "Nicollet clay loam",        crop: "Corn",        centroid: "42.0289° N, 93.6184° W", shape: "trapezoid", type: "grain" },
+  "Field D": { acres: 140, soil: "Canisteo silty clay loam",  crop: "Corn",        centroid: "42.0367° N, 93.6321° W", shape: "rect",      type: "grain" },
+  "Field E": { acres: 60,  soil: "Harps loam",                crop: "Soybeans",    centroid: "42.0276° N, 93.6147° W", shape: "triangle",  type: "grain" },
+  "Field F": { acres: 8,   soil: "Tama silt loam (raised beds, drip)", crop: "Tomatoes",    centroid: "42.0258° N, 93.6088° W", shape: "rect",      type: "produce" },
+  "Field G": { acres: 6,   soil: "Tama silt loam (plasticulture)",     crop: "Peppers",     centroid: "42.0271° N, 93.6071° W", shape: "L",         type: "produce" },
+  "Field H": { acres: 12,  soil: "Clarion-Storden complex",            crop: "Watermelons", centroid: "42.0234° N, 93.6045° W", shape: "trapezoid", type: "produce" }
+};
+
+function fieldShape(shape) {
+  switch (shape) {
+    case "rect":      return `<rect x="40" y="50" width="320" height="170" rx="6" />`;
+    case "L":         return `<path d="M 40 50 L 280 50 L 280 130 L 360 130 L 360 220 L 40 220 Z" />`;
+    case "trapezoid": return `<path d="M 70 50 L 340 60 L 360 220 L 50 215 Z" />`;
+    case "triangle":  return `<path d="M 200 40 L 370 220 L 30 220 Z" />`;
+    default:          return `<rect x="40" y="50" width="320" height="170" rx="6" />`;
+  }
+}
+
+function buildMapSVG(field) {
+  const data = FIELD_MAP_DATA[field];
+  if (!data) return "";
+  const w = weatherByField[field];
+  const lastEvent = events.find(e => e.field === field);
+  const lastDate = lastEvent ? lastEvent.timestamp.slice(0, 10) : "—";
+  const patternId = "soil-" + field.replace(/\s+/g, "-");
+  const isProduce = data.type === "produce";
+  const palette = isProduce
+    ? { bg: "#fff7ed", fill: "#fed7aa", stroke: "#c2410c", pattern: "#fdba74", textDark: "#7c2d12", textMid: "#9a3412" }
+    : { bg: "#ecfdf5", fill: "#dcfce7", stroke: "#15803d", pattern: "#bbf7d0", textDark: "#064e3b", textMid: "#065f46" };
+  const tagBadge = isProduce
+    ? `<rect x="14" y="10" width="78" height="18" rx="9" fill="${palette.stroke}" /><text x="53" y="23" text-anchor="middle" font-family="Arial, sans-serif" font-size="11" font-weight="700" fill="white">PRODUCE</text>`
+    : "";
+  return `
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 280" preserveAspectRatio="xMidYMid meet">
+  <defs>
+    <pattern id="${patternId}" width="14" height="14" patternUnits="userSpaceOnUse">
+      <rect width="14" height="14" fill="${palette.fill}"/>
+      <path d="M 0 7 Q 3.5 4 7 7 T 14 7" stroke="${palette.pattern}" fill="none" stroke-width="0.6"/>
+      <path d="M 0 11 Q 3.5 8 7 11 T 14 11" stroke="${palette.pattern}" fill="none" stroke-width="0.6"/>
+    </pattern>
+  </defs>
+  <rect width="400" height="280" fill="${palette.bg}"/>
+  <g stroke="${palette.stroke}" stroke-width="2.5" fill="url(#${patternId})">
+    ${fieldShape(data.shape)}
+  </g>
+  ${tagBadge}
+  <text x="200" y="148" text-anchor="middle" font-family="Arial, sans-serif" font-size="22" font-weight="700" fill="${palette.textDark}">${field}</text>
+  <text x="200" y="170" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" fill="${palette.textMid}">${data.acres} acres · ${data.crop}</text>
+  <g transform="translate(360, 30)">
+    <circle cx="0" cy="0" r="14" fill="white" stroke="${palette.stroke}" stroke-width="1.5"/>
+    <path d="M 0 -10 L 4 6 L 0 3 L -4 6 Z" fill="${palette.stroke}"/>
+    <text x="0" y="22" text-anchor="middle" font-family="Arial, sans-serif" font-size="9" font-weight="700" fill="${palette.textDark}">N</text>
+  </g>
+  <g transform="translate(40, 250)">
+    <line x1="0" y1="0" x2="80" y2="0" stroke="${palette.textDark}" stroke-width="2"/>
+    <line x1="0" y1="-3" x2="0" y2="3" stroke="${palette.textDark}" stroke-width="2"/>
+    <line x1="80" y1="-3" x2="80" y2="3" stroke="${palette.textDark}" stroke-width="2"/>
+    <text x="40" y="14" text-anchor="middle" font-family="Arial, sans-serif" font-size="9" fill="${palette.textDark}">${isProduce ? "~660 ft" : "~1/4 mile"}</text>
+  </g>
+  <text x="200" y="262" text-anchor="middle" font-family="Arial, sans-serif" font-size="9" fill="${palette.textMid}">${data.centroid}</text>
+  ${w ? `<text x="40" y="32" font-family="Arial, sans-serif" font-size="11" fill="${palette.textDark}">${w.icon} ${w.temp}°F · ${w.cond}</text>` : ""}
+  <text x="40" y="262" font-family="Arial, sans-serif" font-size="9" fill="${palette.textMid}">Last activity: ${lastDate}</text>
+</svg>`.trim();
+}
+
+function renderMaps() {
+  const grid = document.getElementById("maps-grid");
+  grid.innerHTML = "";
+  Object.keys(FIELD_MAP_DATA).forEach(field => {
+    const data = FIELD_MAP_DATA[field];
+    const lastEvent = events.find(e => e.field === field);
+    const card = document.createElement("div");
+    card.className = "map-card";
+    card.innerHTML = `
+      <div class="map-svg-wrap">${buildMapSVG(field)}</div>
+      <div class="map-meta">
+        <div><div class="lbl">Acres</div><div class="val">${data.acres}</div></div>
+        <div><div class="lbl">Crop</div><div class="val">${data.crop}</div></div>
+        <div><div class="lbl">Soil</div><div class="val" style="font-size:11px">${data.soil}</div></div>
+        <div><div class="lbl">Last activity</div><div class="val" style="font-size:11px">${lastEvent ? lastEvent.timestamp.slice(0, 10) : "—"}</div></div>
+      </div>
+      <div class="map-actions">
+        <button class="btn" data-field="${field}" data-fmt="svg">⬇ SVG</button>
+        <button class="btn" data-field="${field}" data-fmt="png">⬇ PNG</button>
+        <button class="btn btn-primary" data-field="${field}" data-fmt="pdf">⬇ PDF</button>
+      </div>
+    `;
+    grid.appendChild(card);
+  });
+  grid.querySelectorAll("button[data-field]").forEach(btn => {
+    btn.addEventListener("click", () => downloadMap(btn.dataset.field, btn.dataset.fmt));
+  });
+}
+
+function downloadMap(field, fmt) {
+  const svg = buildMapSVG(field);
+  const safeName = field.replace(/\s+/g, "-").toLowerCase();
+  if (fmt === "svg") {
+    const blob = new Blob([`<?xml version="1.0" encoding="UTF-8"?>\n${svg}`], { type: "image/svg+xml" });
+    triggerDownload(blob, `${safeName}-map.svg`);
+    logEvent("system", field, `Downloaded ${field} map (SVG)`);
+  } else if (fmt === "png") {
+    svgToPng(svg).then(blob => {
+      triggerDownload(blob, `${safeName}-map.png`);
+      logEvent("system", field, `Downloaded ${field} map (PNG)`);
+    });
+  } else if (fmt === "pdf") {
+    openPrintWindow([{ field, svg }]);
+    logEvent("system", field, `Generated ${field} map for PDF print`);
+  }
+}
+
+function triggerDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function svgToPng(svgText) {
+  return new Promise(resolve => {
+    const blob = new Blob([svgText], { type: "image/svg+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1200; canvas.height = 840;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob(b => resolve(b), "image/png");
+      URL.revokeObjectURL(url);
+    };
+    img.src = url;
+  });
+}
+
+function openPrintWindow(maps) {
+  const html = `<!DOCTYPE html><html><head><title>Field Maps — AgOps</title>
+<style>
+  body { font-family: Arial, sans-serif; margin: 0; padding: 0; }
+  .map-page { page-break-after: always; padding: 30px; }
+  .map-page:last-child { page-break-after: auto; }
+  h1 { color: #064e3b; margin: 0 0 4px; }
+  .meta { color: #6b7280; font-size: 13px; margin-bottom: 20px; }
+  svg { width: 100%; max-width: 720px; height: auto; border: 1px solid #d1fae5; border-radius: 8px; }
+  @media print { .no-print { display: none; } }
+</style></head><body>
+<div class="no-print" style="padding:20px;background:#f0fdf4;border-bottom:1px solid #d1fae5">
+  <strong>AgOps Field Maps</strong> — use your browser's print dialog (Ctrl/Cmd+P) and choose "Save as PDF".
+  <button onclick="window.print()" style="margin-left:12px;padding:6px 14px;border:1px solid #15803d;background:#15803d;color:white;border-radius:6px;cursor:pointer">Print / Save PDF</button>
+</div>
+${maps.map(m => `
+<div class="map-page">
+  <h1>${m.field}</h1>
+  <div class="meta">${FIELD_MAP_DATA[m.field].acres} acres · ${FIELD_MAP_DATA[m.field].crop} · ${FIELD_MAP_DATA[m.field].soil} · ${FIELD_MAP_DATA[m.field].centroid}</div>
+  ${m.svg}
+</div>`).join("")}
+</body></html>`;
+  const w = window.open("", "_blank");
+  w.document.write(html);
+  w.document.close();
+}
+
+document.getElementById("download-all-maps").addEventListener("click", () => {
+  const all = Object.keys(FIELD_MAP_DATA).map(field => ({ field, svg: buildMapSVG(field) }));
+  openPrintWindow(all);
+  logEvent("system", "—", `Generated all-fields map PDF (${all.length} maps)`);
+});
+
+/* ========================================================================
+   GRAIN MARKETS
+   ====================================================================== */
+const MARKETS = {
+  Corn:     { cashBid: 4.18, futures: 4.45, futuresMonth: "Jul '26", change: +0.04, unit: "$/bu" },
+  Soybeans: { cashBid: 10.62, futures: 10.95, futuresMonth: "Jul '26", change: +0.01, unit: "$/bu" },
+  Wheat:    { cashBid: 5.89, futures: 6.12, futuresMonth: "Jul '26", change: -0.07, unit: "$/bu" },
+  Sorghum:  { cashBid: 7.02, futures: null, futuresMonth: "—", change: +0.02, unit: "$/cwt" },
+  Oats:     { cashBid: 3.42, futures: 3.60, futuresMonth: "Jul '26", change: 0.00, unit: "$/bu" }
+};
+
+const ELEVATORS = [
+  { name: "ADM Cedar Rapids",        crop: "Corn",     delivery: "May–Jun '26", bid: 4.21,  basis: -0.24 },
+  { name: "Heartland Co-op (Boone)", crop: "Corn",     delivery: "Jul '26",     bid: 4.18,  basis: -0.27 },
+  { name: "Cargill Eddyville",       crop: "Soybeans", delivery: "May–Jun '26", bid: 10.65, basis: -0.30 },
+  { name: "Heartland Co-op (Boone)", crop: "Soybeans", delivery: "Jul '26",     bid: 10.62, basis: -0.33 },
+  { name: "Bunge Mason City",        crop: "Wheat",    delivery: "Jul '26",     bid: 5.93,  basis: -0.19 },
+  { name: "Local mill (Ames)",       crop: "Oats",     delivery: "Jun '26",     bid: 3.46,  basis: -0.14 }
+];
+
+const PRICE_HISTORY = {
+  Corn:     [4.85, 4.62, 4.41, 4.28, 4.15, 4.04, 3.98, 4.05, 4.14, 4.22, 4.16, 4.18],
+  Soybeans: [11.40, 11.22, 11.05, 10.84, 10.61, 10.42, 10.38, 10.44, 10.55, 10.68, 10.61, 10.62],
+  Wheat:    [6.32, 6.18, 6.06, 5.92, 5.81, 5.74, 5.85, 5.94, 6.02, 5.97, 5.91, 5.89],
+  Basis:    [-0.18, -0.20, -0.22, -0.24, -0.26, -0.28, -0.27, -0.26, -0.25, -0.25, -0.26, -0.27]
+};
+const MONTH_LABELS = ["Jun '25","Jul","Aug","Sep","Oct","Nov","Dec","Jan '26","Feb","Mar","Apr","May"];
+
+const PRODUCE_MARKETS = {
+  Tomatoes:    { cashBid: 24.50, terminal: 26.00, change: +0.75, unit: "$/25-lb carton", lbEquiv: 0.98 },
+  Peppers:     { cashBid: 18.20, terminal: 19.50, change: -0.40, unit: "$/1-1/9 bu carton", lbEquiv: 0.78 },
+  Watermelons: { cashBid: 0.28,  terminal: 0.31,  change: -0.02, unit: "$/lb", lbEquiv: 0.28 }
+};
+
+const PRODUCE_BUYERS = [
+  { name: "Hy-Vee Distribution (Chariton)",   crop: "Tomatoes",    pack: "25-lb carton, US #1", window: "Jul–Sep '26", bid: 24.50, basis: -1.50 },
+  { name: "Iowa Wholesale Produce",            crop: "Tomatoes",    pack: "25-lb carton, US #1", window: "Jul–Aug '26", bid: 23.80, basis: -2.20 },
+  { name: "Hy-Vee Distribution (Chariton)",   crop: "Peppers",     pack: "1-1/9 bu, US Combo",  window: "Jul–Sep '26", bid: 18.20, basis: -1.30 },
+  { name: "Sysco Iowa",                        crop: "Peppers",     pack: "1-1/9 bu, US #1",     window: "Jul–Aug '26", bid: 19.00, basis: -0.50 },
+  { name: "Iowa Wholesale Produce",            crop: "Watermelons", pack: "Bin / by lb",         window: "Jul–Aug '26", bid: 0.28,  basis: -0.03 },
+  { name: "Local Farmers Market (Des Moines)", crop: "Mixed",       pack: "Retail",              window: "Sat AM",      bid: null,  basis: null }
+];
+
+const PRODUCE_PRICE_HISTORY = {
+  Tomatoes:    [22.50, 21.00, 18.50, 16.00, 14.50, 18.50, 22.00, 24.50, 26.00, 25.50, 24.00, 24.50],
+  Peppers:     [20.00, 18.50, 16.00, 14.50, 13.00, 14.50, 17.00, 19.50, 20.50, 19.00, 18.50, 18.20],
+  Watermelons: [0.32,  0.30,  0.26,  0.22,  0.20,  0.22,  0.26,  0.30,  0.34,  0.32,  0.30,  0.28]
+};
+
+const PACKOUT_HISTORY = [180, 210, 245, 280, 320, 380, 410, 460, 520, 580, 640, 720];
+
+function fmtPrice(n) { return n == null ? "—" : "$" + n.toFixed(2); }
+
+function renderMarkets() {
+  const grid = document.getElementById("price-grid");
+  grid.innerHTML = "";
+  Object.entries(MARKETS).forEach(([crop, m]) => {
+    const basis = m.futures ? (m.cashBid - m.futures) : null;
+    const card = document.createElement("div");
+    card.className = "price-card";
+    const deltaCls = m.change > 0 ? "delta-up" : m.change < 0 ? "delta-down" : "";
+    const arrow = m.change > 0 ? "▲" : m.change < 0 ? "▼" : "—";
+    card.innerHTML = `
+      <div class="crop">${crop}</div>
+      <div class="px">${fmtPrice(m.cashBid)}<span style="font-size:12px;color:var(--muted);font-weight:500"> ${m.unit}</span></div>
+      <div class="delta ${deltaCls}">${arrow} ${m.change >= 0 ? "+" : ""}${m.change.toFixed(2)} today</div>
+      <div class="sub">
+        Futures (${m.futuresMonth}): ${fmtPrice(m.futures)}
+        ${basis !== null ? `<span class="basis-pill ${basis >= 0 ? "basis-pos" : "basis-neg"}">basis ${basis >= 0 ? "+" : ""}${basis.toFixed(2)}</span>` : ""}
+      </div>
+    `;
+    grid.appendChild(card);
+  });
+
+  const tbody = document.getElementById("elevator-tbody");
+  tbody.innerHTML = ELEVATORS.map(e => `
+    <tr>
+      <td><strong>${e.name}</strong></td>
+      <td>${e.crop}</td>
+      <td style="color:var(--muted)">${e.delivery}</td>
+      <td class="r">${fmtPrice(e.bid)}</td>
+      <td class="r" style="color:${e.basis >= 0 ? "var(--accent)" : "var(--danger)"}">${e.basis >= 0 ? "+" : ""}${e.basis.toFixed(2)}</td>
+    </tr>
+  `).join("");
+
+  const produceGrid = document.getElementById("produce-price-grid");
+  if (produceGrid) {
+    produceGrid.innerHTML = "";
+    Object.entries(PRODUCE_MARKETS).forEach(([crop, m]) => {
+      const vsTerminal = m.cashBid - m.terminal;
+      const card = document.createElement("div");
+      card.className = "price-card";
+      const deltaCls = m.change > 0 ? "delta-up" : m.change < 0 ? "delta-down" : "";
+      const arrow = m.change > 0 ? "▲" : m.change < 0 ? "▼" : "—";
+      card.innerHTML = `
+        <div class="crop">${crop}</div>
+        <div class="px">$${m.cashBid.toFixed(2)}<span style="font-size:12px;color:var(--muted);font-weight:500"> ${m.unit}</span></div>
+        <div class="delta ${deltaCls}">${arrow} ${m.change >= 0 ? "+" : ""}${m.change.toFixed(2)} vs yesterday</div>
+        <div class="sub">
+          Terminal market: $${m.terminal.toFixed(2)}
+          <span class="basis-pill ${vsTerminal >= 0 ? "basis-pos" : "basis-neg"}">vs term ${vsTerminal >= 0 ? "+" : ""}${vsTerminal.toFixed(2)}</span>
+        </div>
+      `;
+      produceGrid.appendChild(card);
+    });
+  }
+
+  const buyerTbody = document.getElementById("buyer-tbody");
+  if (buyerTbody) {
+    buyerTbody.innerHTML = PRODUCE_BUYERS.map(b => `
+      <tr>
+        <td><strong>${b.name}</strong></td>
+        <td>${b.crop}</td>
+        <td style="color:var(--muted);font-size:12px">${b.pack}</td>
+        <td style="color:var(--muted)">${b.window}</td>
+        <td class="r">${b.bid == null ? "—" : "$" + b.bid.toFixed(2)}</td>
+        <td class="r" style="color:${b.basis == null ? "var(--muted)" : b.basis >= 0 ? "var(--accent)" : "var(--danger)"}">${b.basis == null ? "—" : (b.basis >= 0 ? "+" : "") + b.basis.toFixed(2)}</td>
+      </tr>
+    `).join("");
+  }
+
+  document.getElementById("markets-updated").textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+function renderMarketCharts() {
+  if (typeof Chart === "undefined") return;
+
+  const baseOpts = {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { legend: { display: false } },
+    scales: { y: { ticks: { callback: v => "$" + v.toFixed(2) } } }
+  };
+
+  const lineCfg = (data, color) => ({
+    type: "line",
+    data: { labels: MONTH_LABELS, datasets: [{ data, borderColor: color, backgroundColor: color + "22", tension: 0.3, fill: true, pointRadius: 3 }] },
+    options: baseOpts
+  });
+
+  if (window._marketCharts) Object.values(window._marketCharts).forEach(c => c.destroy());
+  const PACKOUT_LABELS = Array.from({length: 12}, (_, i) => `W-${11-i}`);
+  window._marketCharts = {
+    corn:  new Chart(document.getElementById("chart-corn"),  lineCfg(PRICE_HISTORY.Corn,     "#16a34a")),
+    soy:   new Chart(document.getElementById("chart-soy"),   lineCfg(PRICE_HISTORY.Soybeans, "#f59e0b")),
+    wheat: new Chart(document.getElementById("chart-wheat"), lineCfg(PRICE_HISTORY.Wheat,    "#d97706")),
+    basis: new Chart(document.getElementById("chart-basis"), {
+      type: "bar",
+      data: { labels: MONTH_LABELS,
+        datasets: [{ data: PRICE_HISTORY.Basis,
+          backgroundColor: PRICE_HISTORY.Basis.map(v => v >= 0 ? "#16a34a" : "#dc2626"), borderRadius: 4 }] },
+      options: { ...baseOpts, scales: { y: { ticks: { callback: v => (v >= 0 ? "+" : "") + "$" + v.toFixed(2) } } } }
+    }),
+    tomato:     new Chart(document.getElementById("chart-tomato"),     lineCfg(PRODUCE_PRICE_HISTORY.Tomatoes,    "#dc2626")),
+    pepper:     new Chart(document.getElementById("chart-pepper"),     lineCfg(PRODUCE_PRICE_HISTORY.Peppers,     "#f59e0b")),
+    watermelon: new Chart(document.getElementById("chart-watermelon"), lineCfg(PRODUCE_PRICE_HISTORY.Watermelons, "#16a34a")),
+    packout:    new Chart(document.getElementById("chart-packout"), {
+      type: "bar",
+      data: { labels: PACKOUT_LABELS,
+        datasets: [{ data: PACKOUT_HISTORY, backgroundColor: "#7e22ce", borderRadius: 6 }] },
+      options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+    })
+  };
+}
+
+document.querySelectorAll(".tab").forEach(btn => {
+  btn.addEventListener("click", () => {
+    if (btn.dataset.tab === "maps") renderMaps();
+    if (btn.dataset.tab === "markets") {
+      renderMarkets();
+      setTimeout(renderMarketCharts, 50);
+    }
+  });
+});
+
+
+/* ========================================================================
+   FOOD SAFETY — FSMA records
+   ====================================================================== */
+STORAGE_KEYS.workers          = "agops_workers_v1";
+STORAGE_KEYS.waterTests       = "agops_watertests_v1";
+STORAGE_KEYS.coolerLogs       = "agops_coolerlogs_v1";
+STORAGE_KEYS.sanitationLogs   = "agops_sanitation_v1";
+STORAGE_KEYS.preHarvestChecks = "agops_preharvest_v1";
+
+let workers          = load(STORAGE_KEYS.workers, null);
+let waterTests       = load(STORAGE_KEYS.waterTests, null);
+let coolerLogs       = load(STORAGE_KEYS.coolerLogs, null);
+let sanitationLogs   = load(STORAGE_KEYS.sanitationLogs, null);
+let preHarvestChecks = load(STORAGE_KEYS.preHarvestChecks, null);
+
+function seedFoodSafetyDataIfEmpty() {
+  if (!workers) {
+    workers = [
+      { id: uid(), name: "M. Reyes",  role: "Operator / applicator",
+        trainings: [
+          { topic: "FSMA Produce Safety Worker Training", completed: dateAgo(180), expires: dateAgo(-185), instructor: "Iowa State Extension" },
+          { topic: "Pesticide applicator (private)",      completed: dateAgo(305), expires: dateAgo(-60),  instructor: "IDALS" }
+        ] },
+      { id: uid(), name: "L. Ortega", role: "Produce field lead / packer",
+        trainings: [
+          { topic: "FSMA Produce Safety Worker Training", completed: dateAgo(72),  expires: dateAgo(-293), instructor: "Iowa State Extension" },
+          { topic: "Food handler / hygiene",              completed: dateAgo(120), expires: dateAgo(-245), instructor: "ServSafe" },
+          { topic: "Pesticide applicator (commercial)",    completed: dateAgo(440), expires: dateAgo(-285), instructor: "IDALS" }
+        ] },
+      { id: uid(), name: "K. Bauer",  role: "Operator",
+        trainings: [
+          { topic: "FSMA Produce Safety Worker Training", completed: dateAgo(220), expires: dateAgo(-145), instructor: "Iowa State Extension" }
+        ] },
+      { id: uid(), name: "J. Vance",  role: "Sprayer operator / applicator",
+        trainings: [
+          { topic: "FSMA Produce Safety Worker Training", completed: dateAgo(380), expires: dateAgo(15),   instructor: "Iowa State Extension" },
+          { topic: "Pesticide applicator (commercial)",    completed: dateAgo(310), expires: dateAgo(-55),  instructor: "IDALS" }
+        ] },
+      { id: uid(), name: "D. Park",   role: "Cooler / logistics",
+        trainings: [
+          { topic: "FSMA Produce Safety Worker Training", completed: dateAgo(95),  expires: dateAgo(-270), instructor: "Iowa State Extension" },
+          { topic: "Cold chain / cooler ops",              completed: dateAgo(60),  expires: dateAgo(-305), instructor: "Internal" }
+        ] },
+      { id: uid(), name: "T. Owens",  role: "Combine operator",
+        trainings: [
+          { topic: "FSMA Produce Safety Worker Training", completed: dateAgo(410), expires: dateAgo(-45),  instructor: "Iowa State Extension" }
+        ] }
+    ];
+    save(STORAGE_KEYS.workers, workers);
+  }
+
+  if (!waterTests) {
+    waterTests = [
+      { id: uid(), date: dateAgo(355), source: "Well #1 (irrigation)", type: "irrigation", ecoli: 8,  unit: "CFU/100mL", mwqp: "passing", lab: "Iowa State Hygienic Lab", notes: "Annual baseline" },
+      { id: uid(), date: dateAgo(280), source: "Well #1 (irrigation)", type: "irrigation", ecoli: 12, unit: "CFU/100mL", mwqp: "passing", lab: "Iowa State Hygienic Lab" },
+      { id: uid(), date: dateAgo(195), source: "Well #1 (irrigation)", type: "irrigation", ecoli: 18, unit: "CFU/100mL", mwqp: "passing", lab: "Iowa State Hygienic Lab" },
+      { id: uid(), date: dateAgo(110), source: "Well #1 (irrigation)", type: "irrigation", ecoli: 6,  unit: "CFU/100mL", mwqp: "passing", lab: "Iowa State Hygienic Lab" },
+      { id: uid(), date: dateAgo(95),  source: "Pack-house wash",      type: "wash",       ecoli: 0,  unit: "CFU/100mL", mwqp: "passing", lab: "Iowa State Hygienic Lab", notes: "Municipal source — quarterly" },
+      { id: uid(), date: dateAgo(28),  source: "Well #1 (irrigation)", type: "irrigation", ecoli: 22, unit: "CFU/100mL", mwqp: "passing", lab: "Iowa State Hygienic Lab" }
+    ];
+    save(STORAGE_KEYS.waterTests, waterTests);
+  }
+
+  if (!coolerLogs) {
+    coolerLogs = [];
+    for (let d = 30; d >= 0; d--) {
+      const date = dateAgo(d);
+      [
+        { time: "07:00", temp: 36 + (Math.random() - 0.5) * 1.4 },
+        { time: "13:00", temp: 36 + (Math.random() - 0.5) * 1.6 },
+        { time: "19:00", temp: 36 + (Math.random() - 0.5) * 1.4 }
+      ].forEach(reading => {
+        coolerLogs.push({ id: uid(), date, time: reading.time, equipment: "REEFER-22FT",
+          temp: +reading.temp.toFixed(1), setpoint: 36, deviation: Math.abs(reading.temp - 36) > 2,
+          recordedBy: "D. Park" });
+      });
+    }
+    // Seed 1 known deviation 4 days ago
+    coolerLogs.push({ id: uid(), date: dateAgo(4), time: "21:30", equipment: "REEFER-22FT",
+      temp: 41.2, setpoint: 36, deviation: true, recordedBy: "D. Park",
+      notes: "Door left open during loading — corrected within 14 min, product still cool to touch" });
+    save(STORAGE_KEYS.coolerLogs, coolerLogs);
+  }
+
+  if (!sanitationLogs) {
+    sanitationLogs = [
+      { id: uid(), date: dateAgo(2),  equipment: "Harvest totes (×40)", action: "Wash + sanitize", sanitizer: "200 ppm chlorine, 1 min contact", performedBy: "L. Ortega" },
+      { id: uid(), date: dateAgo(2),  equipment: "Pack table",          action: "Wash + sanitize", sanitizer: "200 ppm chlorine, wipe-down",     performedBy: "L. Ortega" },
+      { id: uid(), date: dateAgo(2),  equipment: "Knives / harvest tools", action: "Wash + sanitize", sanitizer: "Quat 200 ppm",                  performedBy: "L. Ortega" },
+      { id: uid(), date: dateAgo(2),  equipment: "REEFER-22FT cooler",   action: "Inspection — clean", sanitizer: "Visual only — no debris",        performedBy: "D. Park" },
+      { id: uid(), date: dateAgo(8),  equipment: "Harvest totes (×40)", action: "Wash + sanitize", sanitizer: "200 ppm chlorine, 1 min contact", performedBy: "L. Ortega" },
+      { id: uid(), date: dateAgo(15), equipment: "MTC-6000 transplanter trays", action: "Rinse + sanitize", sanitizer: "Hydrogen peroxide 1%",       performedBy: "L. Ortega" }
+    ];
+    save(STORAGE_KEYS.sanitationLogs, sanitationLogs);
+  }
+
+  if (!preHarvestChecks) {
+    preHarvestChecks = [
+      { id: uid(), date: dateAgo(2),  field: "Field H", performedBy: "L. Ortega", animalIntrusion: false, contamination: false, notes: "Clean, no signs of deer or rodent activity" },
+      { id: uid(), date: dateAgo(3),  field: "Field F", performedBy: "L. Ortega", animalIntrusion: false, contamination: false, notes: "Routine pre-pick walk-through" },
+      { id: uid(), date: dateAgo(9),  field: "Field G", performedBy: "L. Ortega", animalIntrusion: true,  contamination: false, notes: "Deer tracks at NW corner — flagged 1 row, did not harvest from buffer zone" },
+      { id: uid(), date: dateAgo(16), field: "Field H", performedBy: "L. Ortega", animalIntrusion: false, contamination: false, notes: "" },
+      { id: uid(), date: dateAgo(28), field: "Field F", performedBy: "L. Ortega", animalIntrusion: false, contamination: false, notes: "Pre-first-pick assessment" }
+    ];
+    save(STORAGE_KEYS.preHarvestChecks, preHarvestChecks);
+  }
+}
+seedFoodSafetyDataIfEmpty();
+
+function fsComplianceStatus() {
+  const today = Date.now();
+  // Worker training status — count expired or expiring within 30 days
+  let expired = 0, expiring = 0;
+  workers.forEach(w => {
+    w.trainings.forEach(t => {
+      const expDays = (new Date(t.expires).getTime() - today) / 86400000;
+      if (expDays < 0) expired++;
+      else if (expDays < 30) expiring++;
+    });
+  });
+  const workerLevel = expired > 0 ? "danger" : expiring > 0 ? "warn" : "ok";
+
+  // Water tests — last test recency (irrigation must be tested per AWMS)
+  const lastWater = waterTests.filter(w => w.type === "irrigation").sort((a, b) => b.date.localeCompare(a.date))[0];
+  const waterDays = lastWater ? (today - new Date(lastWater.date).getTime()) / 86400000 : Infinity;
+  const waterLevel = waterDays > 90 ? "danger" : waterDays > 60 ? "warn" : "ok";
+
+  // Cooler — deviations in last 7 days
+  const recent = coolerLogs.filter(c => (today - new Date(c.date).getTime()) / 86400000 <= 7);
+  const deviations = recent.filter(c => c.deviation).length;
+  const coolerLevel = deviations > 2 ? "danger" : deviations > 0 ? "warn" : "ok";
+
+  // Pre-harvest — produce fields not assessed in 14 days
+  const produceFields = Object.keys(FIELD_MAP_DATA).filter(f => FIELD_MAP_DATA[f].type === "produce");
+  const stale = produceFields.filter(f => {
+    const last = preHarvestChecks.filter(p => p.field === f).sort((a, b) => b.date.localeCompare(a.date))[0];
+    if (!last) return true;
+    return (today - new Date(last.date).getTime()) / 86400000 > 14;
+  });
+  const preHarvestLevel = stale.length > 1 ? "danger" : stale.length === 1 ? "warn" : "ok";
+
+  // Sanitation — most recent record within 14 days
+  const lastSan = sanitationLogs.sort((a, b) => b.date.localeCompare(a.date))[0];
+  const sanDays = lastSan ? (today - new Date(lastSan.date).getTime()) / 86400000 : Infinity;
+  const sanLevel = sanDays > 30 ? "danger" : sanDays > 14 ? "warn" : "ok";
+
+  return {
+    worker:     { level: workerLevel,    expired, expiring, total: workers.reduce((s, w) => s + w.trainings.length, 0) },
+    water:      { level: waterLevel,     daysSince: Math.round(waterDays), lastTest: lastWater },
+    cooler:     { level: coolerLevel,    deviations, recentCount: recent.length },
+    preHarvest: { level: preHarvestLevel, stale, fields: produceFields.length },
+    sanitation: { level: sanLevel,       daysSince: Math.round(sanDays) }
+  };
+}
+
+let activeFsTab = "dashboard";
+
+function renderFoodSafety() {
+  const status = fsComplianceStatus();
+  const grid = document.getElementById("fs-status-grid");
+
+  const overall = ["worker","water","cooler","preHarvest","sanitation"]
+    .map(k => status[k].level).reduce((acc, l) => l === "danger" ? "danger" : (l === "warn" && acc !== "danger" ? "warn" : acc), "ok");
+  const summary = overall === "ok"   ? "✅ All compliance areas current" :
+                  overall === "warn" ? "⚠ Some items expiring soon — review highlighted" :
+                                       "🚨 Action required — see red items";
+  document.getElementById("fs-summary").textContent = summary;
+  document.getElementById("fs-inspection").textContent = "Q3 2026 (routine)";
+
+  const tile = (area, level, state, detail, tag) => `
+    <div class="fs-status ${level === "ok" ? "" : level}">
+      <div class="area">${area}</div>
+      <div class="state">${state}</div>
+      <div class="detail">${detail}</div>
+      <span class="badge-fs fs-${level === "ok" ? "ok" : level === "warn" ? "warn" : "bad"}">${tag}</span>
+    </div>
+  `;
+  grid.innerHTML =
+    tile("Worker training",
+         status.worker.level,
+         `${status.worker.total - status.worker.expired - status.worker.expiring} / ${status.worker.total} active`,
+         status.worker.expired ? `${status.worker.expired} expired · ${status.worker.expiring} expiring <30d` : status.worker.expiring ? `${status.worker.expiring} expiring within 30 days` : "All current",
+         status.worker.level === "ok" ? "OK" : status.worker.level === "warn" ? "REVIEW" : "ACTION") +
+    tile("Agricultural water",
+         status.water.level,
+         `${status.water.daysSince}d ago`,
+         status.water.lastTest ? `${status.water.lastTest.ecoli} ${status.water.lastTest.unit} · ${status.water.lastTest.mwqp}` : "No test on file",
+         status.water.level === "ok" ? "OK" : status.water.level === "warn" ? "DUE SOON" : "OVERDUE") +
+    tile("Cooler temperature",
+         status.cooler.level,
+         status.cooler.deviations === 0 ? "All readings in range" : `${status.cooler.deviations} deviation(s)`,
+         `${status.cooler.recentCount} readings in last 7d`,
+         status.cooler.level === "ok" ? "OK" : status.cooler.level === "warn" ? "REVIEW" : "INVESTIGATE") +
+    tile("Pre-harvest checks",
+         status.preHarvest.level,
+         status.preHarvest.stale.length === 0 ? "All fields current" : `${status.preHarvest.stale.length} stale`,
+         status.preHarvest.stale.length ? `Stale: ${status.preHarvest.stale.join(", ")}` : "Last assessment within 14d",
+         status.preHarvest.level === "ok" ? "OK" : status.preHarvest.level === "warn" ? "REVIEW" : "ACTION") +
+    tile("Sanitation",
+         status.sanitation.level,
+         `${status.sanitation.daysSince}d ago`,
+         "Equipment cleaning records",
+         status.sanitation.level === "ok" ? "OK" : status.sanitation.level === "warn" ? "REVIEW" : "OVERDUE");
+
+  const out = document.getElementById("fs-content");
+  if (activeFsTab === "dashboard") out.innerHTML = renderFsDashboard();
+  else if (activeFsTab === "workers") out.innerHTML = renderFsWorkers();
+  else if (activeFsTab === "water") out.innerHTML = renderFsWater();
+  else if (activeFsTab === "sanitation") out.innerHTML = renderFsSanitation();
+  else if (activeFsTab === "preharvest") out.innerHTML = renderFsPreHarvest();
+  else if (activeFsTab === "trace") out.innerHTML = renderFsTrace();
+  if (activeFsTab === "trace") wireTraceLookup();
+}
+
+function renderFsDashboard() {
+  // Recent activity across all FS records
+  const items = [];
+  workers.forEach(w => w.trainings.forEach(t => items.push({ date: t.completed, type: "Worker training", who: w.name, what: t.topic })));
+  waterTests.forEach(w => items.push({ date: w.date, type: "Water test", who: w.lab, what: `${w.source} — E. coli ${w.ecoli} ${w.unit} · ${w.mwqp}` }));
+  sanitationLogs.forEach(s => items.push({ date: s.date, type: "Sanitation", who: s.performedBy, what: `${s.equipment} — ${s.action}` }));
+  preHarvestChecks.forEach(p => items.push({ date: p.date, type: "Pre-harvest", who: p.performedBy, what: `${p.field} — ${p.animalIntrusion ? "Animal intrusion noted" : "No issues"}` }));
+  coolerLogs.filter(c => c.deviation).forEach(c => items.push({ date: c.date, type: "Cooler deviation", who: c.recordedBy, what: `${c.equipment} ${c.temp}°F at ${c.time} (setpoint ${c.setpoint}°F)` }));
+  items.sort((a, b) => b.date.localeCompare(a.date));
+  return `<div class="hist-section"><h4>Recent food-safety activity (${items.length})</h4>` +
+    items.slice(0, 50).map(i => `
+      <div class="hist-row">
+        <div class="hist-date">${i.date}</div>
+        <div>
+          <div><span class="hist-event-tag tag-${i.type === "Cooler deviation" ? "system" : i.type.toLowerCase().includes("worker") ? "task" : "application"}">${i.type}</span> <strong>${i.who || "—"}</strong></div>
+          <div style="color:var(--muted);margin-top:2px">${i.what}</div>
+        </div>
+        <div></div>
+      </div>
+    `).join("") + `</div>`;
+}
+
+function renderFsWorkers() {
+  return `<div class="hist-section"><h4>Worker training records (${workers.reduce((s,w)=>s+w.trainings.length,0)} entries · ${workers.length} workers)</h4>` +
+    workers.map(w => `
+      <div style="margin-bottom:14px">
+        <div style="font-weight:600;margin-bottom:6px">${w.name} <span style="color:var(--muted);font-weight:400;font-size:13px">— ${w.role}</span></div>
+        ${w.trainings.map(t => {
+          const days = (new Date(t.expires).getTime() - Date.now()) / 86400000;
+          const cls = days < 0 ? "fs-bad" : days < 30 ? "fs-warn" : "fs-ok";
+          const lbl = days < 0 ? `Expired ${Math.abs(Math.round(days))}d ago` : days < 30 ? `Expires in ${Math.round(days)}d` : `Valid for ${Math.round(days)}d`;
+          return `
+            <div class="hist-row" style="grid-template-columns: 100px 1fr 160px">
+              <div class="hist-date">${t.completed}</div>
+              <div>
+                <div>${t.topic}</div>
+                <div style="color:var(--muted);font-size:12px">Instructor: ${t.instructor}</div>
+              </div>
+              <div style="text-align:right"><span class="badge-fs ${cls}">${lbl}</span></div>
+            </div>
+          `;
+        }).join("")}
+      </div>
+    `).join("") + `</div>`;
+}
+
+function renderFsWater() {
+  const list = waterTests.slice().sort((a, b) => b.date.localeCompare(a.date));
+  return `<div class="hist-section">
+    <h4>Agricultural water test results (${list.length}) · 4-year retention required</h4>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:10px">
+      FSMA-compliant Microbial Water Quality Profile (MWQP): geometric mean ≤ 126 CFU E. coli/100 mL, statistical threshold value ≤ 410.
+    </div>` +
+    list.map(w => {
+      const cls = w.mwqp === "passing" ? "fs-ok" : "fs-bad";
+      return `
+        <div class="hist-row" style="grid-template-columns: 100px 1fr 200px">
+          <div class="hist-date">${w.date}</div>
+          <div>
+            <div><strong>${w.source}</strong> <span class="badge-fs ${cls}">${w.mwqp.toUpperCase()}</span></div>
+            <div style="color:var(--muted);margin-top:2px">E. coli: ${w.ecoli} ${w.unit} · ${w.lab}</div>
+            ${w.notes ? `<div style="color:var(--muted);font-size:12px;margin-top:2px">${w.notes}</div>` : ""}
+          </div>
+          <div style="font-size:12px;color:var(--muted);text-align:right">Type: ${w.type}</div>
+        </div>
+      `;
+    }).join("") + `</div>`;
+}
+
+function renderFsSanitation() {
+  const recent = coolerLogs.slice(-30).reverse();
+  const recentSan = sanitationLogs.slice().sort((a,b) => b.date.localeCompare(a.date));
+  return `
+    <div class="hist-section">
+      <h4>Cooler temperature log — last 30 readings</h4>
+      ${recent.map(c => `
+        <div class="hist-row" style="grid-template-columns: 100px 60px 1fr 140px">
+          <div class="hist-date">${c.date}</div>
+          <div style="font-variant-numeric:tabular-nums">${c.time}</div>
+          <div>
+            <div><strong>${c.equipment}</strong> · <span style="color:${c.deviation ? "var(--danger)" : "var(--accent)"};font-weight:600">${c.temp}°F</span> <span style="color:var(--muted);font-size:12px">(setpoint ${c.setpoint}°F)</span></div>
+            ${c.notes ? `<div style="color:var(--muted);font-size:12px;margin-top:2px">${c.notes}</div>` : ""}
+          </div>
+          <div style="text-align:right">
+            <span class="badge-fs ${c.deviation ? "fs-bad" : "fs-ok"}">${c.deviation ? "DEVIATION" : "IN RANGE"}</span>
+            <div style="font-size:11px;color:var(--muted);margin-top:2px">${c.recordedBy}</div>
+          </div>
+        </div>
+      `).join("")}
+    </div>
+    <div class="hist-section" style="margin-top:14px">
+      <h4>Equipment sanitation log (${recentSan.length})</h4>
+      ${recentSan.map(s => `
+        <div class="hist-row" style="grid-template-columns: 100px 1fr 140px">
+          <div class="hist-date">${s.date}</div>
+          <div>
+            <div><strong>${s.equipment}</strong> — ${s.action}</div>
+            <div style="color:var(--muted);font-size:12px;margin-top:2px">${s.sanitizer}</div>
+          </div>
+          <div style="font-size:12px;color:var(--muted);text-align:right">${s.performedBy}</div>
+        </div>
+      `).join("")}
+    </div>
+  `;
+}
+
+function renderFsPreHarvest() {
+  const list = preHarvestChecks.slice().sort((a, b) => b.date.localeCompare(a.date));
+  return `<div class="hist-section">
+    <h4>Pre-harvest field assessments (${list.length})</h4>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:10px">
+      FSMA Subpart I: visual assessment for animal intrusion, contamination, or other hazards before each harvest.
+    </div>` +
+    list.map(p => {
+      const issue = p.animalIntrusion || p.contamination;
+      return `
+        <div class="hist-row" style="grid-template-columns: 100px 1fr 180px">
+          <div class="hist-date">${p.date}</div>
+          <div>
+            <div><strong>${p.field}</strong> ${issue ? `<span class="badge-fs fs-warn">ISSUE NOTED</span>` : `<span class="badge-fs fs-ok">CLEAR</span>`}</div>
+            <div style="color:var(--muted);font-size:12px;margin-top:2px">${p.notes || "Routine assessment, no issues"}</div>
+          </div>
+          <div style="font-size:12px;color:var(--muted);text-align:right">By: ${p.performedBy}<br>Animal: ${p.animalIntrusion ? "Yes" : "No"} · Contamination: ${p.contamination ? "Yes" : "No"}</div>
+        </div>
+      `;
+    }).join("") + `</div>`;
+}
+
+function renderFsTrace() {
+  const lots = (yields_ || []).filter(y => y.lot).map(y => y.lot);
+  return `
+    <div class="trace-box">
+      <div style="font-weight:600;margin-bottom:8px">Traceability lookup</div>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:10px">Enter a lot number to see its full one-up / one-down trace (FSMA §204 / FDA traceability rule).</div>
+      <input id="trace-input" placeholder="e.g. ${lots[0] || "LOT-F-2508-01"}" />
+      <div id="trace-result" style="margin-top:14px"></div>
+    </div>
+    <div style="margin-top:12px;font-size:13px;color:var(--muted)">
+      Available lots: ${lots.map(l => `<code style="background:#f3f4f6;padding:2px 6px;border-radius:4px;cursor:pointer" onclick="document.getElementById('trace-input').value='${l}';document.getElementById('trace-input').dispatchEvent(new Event('input'))">${l}</code>`).join(" ")}
+    </div>
+  `;
+}
+
+function wireTraceLookup() {
+  const input = document.getElementById("trace-input");
+  if (!input) return;
+  input.addEventListener("input", () => {
+    const lot = input.value.trim();
+    const result = document.getElementById("trace-result");
+    if (!lot) { result.innerHTML = ""; return; }
+    const harvest = (yields_ || []).find(y => y.lot === lot);
+    if (!harvest) {
+      result.innerHTML = `<div style="color:var(--muted);font-size:13px">No record matching that lot.</div>`;
+      return;
+    }
+    const fieldApps = applications.filter(a => a.field === harvest.field).sort((a, b) => b.date.localeCompare(a.date));
+    const fieldChecks = preHarvestChecks.filter(p => p.field === harvest.field).sort((a, b) => b.date.localeCompare(a.date));
+    result.innerHTML = `
+      <div class="trace-step">
+        <div class="lbl">⬇ One step back — origin</div>
+        <div class="val"><strong>${harvest.field}</strong> · ${FIELD_MAP_DATA[harvest.field] ? FIELD_MAP_DATA[harvest.field].soil + " · " : ""}seed/transplant: ${fieldApps.find(a => a.taskType === "Planting" || a.taskType === "Transplanting") ? (fieldApps.find(a => a.taskType === "Planting" || a.taskType === "Transplanting").variety || fieldApps.find(a => a.taskType === "Planting" || a.taskType === "Transplanting").product) : "—"}</div>
+      </div>
+      <div class="trace-step">
+        <div class="lbl">📋 Field history — ${fieldApps.length} application(s)</div>
+        <div class="val">${fieldApps.slice(0, 5).map(a => `${a.date} · ${a.taskType} · ${a.product || a.variety || ""}${a.rate ? " @ " + a.rate : ""}`).join("<br>") || "No applications recorded"}</div>
+      </div>
+      <div class="trace-step">
+        <div class="lbl">🚜 Pre-harvest assessment</div>
+        <div class="val">${fieldChecks[0] ? `${fieldChecks[0].date} by ${fieldChecks[0].performedBy} — ${fieldChecks[0].animalIntrusion || fieldChecks[0].contamination ? "Issue noted: " + fieldChecks[0].notes : "Clear, no issues"}` : "No pre-harvest record on file"}</div>
+      </div>
+      <div class="trace-step">
+        <div class="lbl">📦 Harvest / pack-out</div>
+        <div class="val"><strong>${harvest.date}</strong> · ${harvest.crop}${harvest.pickNum ? ` (pick #${harvest.pickNum})` : ""} · grade ${harvest.grade} · ${harvest.cases ? harvest.cases + " " + harvest.packType : harvest.lbs.toLocaleString() + " lb bulk"} · cooler ${harvest.coolerTemp}°F</div>
+      </div>
+      <div class="trace-step">
+        <div class="lbl">⬆ One step forward — buyer</div>
+        <div class="val"><strong>${harvest.buyer}</strong> · ${harvest.lbs.toLocaleString()} lb total${harvest.notes ? " · " + harvest.notes : ""}</div>
+      </div>
+    `;
+  });
+}
+
+
+document.querySelectorAll(".hist-tab[data-fstab]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".hist-tab[data-fstab]").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    activeFsTab = btn.dataset.fstab;
+    renderFoodSafety();
+  });
+});
+
+document.querySelectorAll(".tab").forEach(btn => {
+  btn.addEventListener("click", () => {
+    if (btn.dataset.tab === "foodsafety") renderFoodSafety();
+  });
+});
+
+document.getElementById("fs-export-btn").addEventListener("click", () => {
+  const html = `<!DOCTYPE html><html><head><title>FSMA Inspection Packet — AgOps</title>
+<style>
+  body { font-family: Arial, sans-serif; padding: 30px; color: #111; }
+  h1 { color: #0c4a6e; margin: 0 0 4px; }
+  h2 { margin-top: 28px; padding-bottom: 6px; border-bottom: 2px solid #0e7490; color: #0c4a6e; }
+  table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 12px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #e5e7eb; }
+  th { background: #f0f9ff; }
+  .meta { color: #6b7280; font-size: 13px; }
+  @media print { .no-print { display: none; } }
+</style></head><body>
+<div class="no-print" style="background:#f0f9ff;padding:16px;margin:-30px -30px 20px;border-bottom:1px solid #bfdbfe">
+  <strong>FSMA Inspection Packet — AgOps</strong> · use Ctrl/Cmd+P → Save as PDF
+  <button onclick="window.print()" style="margin-left:12px;padding:6px 14px;border:1px solid #0e7490;background:#0e7490;color:white;border-radius:6px;cursor:pointer">Print / Save PDF</button>
+</div>
+<h1>FSMA Produce Safety Records</h1>
+<div class="meta">Generated ${new Date().toLocaleString()} · 21 CFR 112 compliance</div>
+
+<h2>Worker Training Records</h2>
+<table><thead><tr><th>Worker</th><th>Role</th><th>Topic</th><th>Completed</th><th>Expires</th><th>Instructor</th></tr></thead>
+<tbody>${workers.flatMap(w => w.trainings.map(t => `<tr><td>${w.name}</td><td>${w.role}</td><td>${t.topic}</td><td>${t.completed}</td><td>${t.expires}</td><td>${t.instructor}</td></tr>`)).join("")}</tbody></table>
+
+<h2>Shift Sign-Ins (last 14 days)</h2>
+<table><thead><tr><th>Date</th><th>Time</th><th>Worker</th><th>Hands</th><th>Healthy</th><th>Clean clothing</th><th>No jewelry</th><th>Wounds covered</th><th>Fields</th></tr></thead>
+<tbody>${shiftSignins.filter(s => (Date.now() - new Date(s.timestamp).getTime()) / 86400000 <= 14).map(s => `<tr><td>${s.timestamp.slice(0,10)}</td><td>${s.timestamp.slice(11,16)}</td><td>${s.workerName}</td><td>${s.attestation.handwashed ? "Yes" : "No"}</td><td>${s.attestation.healthy ? "Yes" : "No"}</td><td>${s.attestation.cleanClothing ? "Yes" : "No"}</td><td>${s.attestation.noJewelry ? "Yes" : "No"}</td><td>${s.attestation.woundsCovered ? "Yes" : "No"}</td><td>${(s.fields || []).join(", ")}</td></tr>`).join("")}</tbody></table>
+
+<h2>Agricultural Water Test Results</h2>
+<table><thead><tr><th>Date</th><th>Source</th><th>Type</th><th>E. coli</th><th>MWQP</th><th>Lab</th></tr></thead>
+<tbody>${waterTests.map(w => `<tr><td>${w.date}</td><td>${w.source}</td><td>${w.type}</td><td>${w.ecoli} ${w.unit}</td><td>${w.mwqp}</td><td>${w.lab}</td></tr>`).join("")}</tbody></table>
+
+<h2>Pre-Harvest Assessments</h2>
+<table><thead><tr><th>Date</th><th>Field</th><th>Animal intrusion</th><th>Contamination</th><th>Performed by</th><th>Notes</th></tr></thead>
+<tbody>${preHarvestChecks.map(p => `<tr><td>${p.date}</td><td>${p.field}</td><td>${p.animalIntrusion ? "YES" : "No"}</td><td>${p.contamination ? "YES" : "No"}</td><td>${p.performedBy}</td><td>${p.notes || ""}</td></tr>`).join("")}</tbody></table>
+
+<h2>Sanitation Records</h2>
+<table><thead><tr><th>Date</th><th>Equipment</th><th>Action</th><th>Sanitizer</th><th>Performed by</th></tr></thead>
+<tbody>${sanitationLogs.map(s => `<tr><td>${s.date}</td><td>${s.equipment}</td><td>${s.action}</td><td>${s.sanitizer}</td><td>${s.performedBy}</td></tr>`).join("")}</tbody></table>
+
+<h2>Cooler Temperature Log (last 14 days)</h2>
+<table><thead><tr><th>Date</th><th>Time</th><th>Equipment</th><th>Temp</th><th>Setpoint</th><th>Status</th><th>Recorded by</th></tr></thead>
+<tbody>${coolerLogs.filter(c => (Date.now() - new Date(c.date).getTime()) / 86400000 <= 14).map(c => `<tr><td>${c.date}</td><td>${c.time}</td><td>${c.equipment}</td><td>${c.temp}°F</td><td>${c.setpoint}°F</td><td>${c.deviation ? "DEVIATION" : "OK"}</td><td>${c.recordedBy}</td></tr>`).join("")}</tbody></table>
+
+</body></html>`;
+  const w = window.open("", "_blank");
+  w.document.write(html);
+  w.document.close();
+  logEvent("system", "—", "Generated FSMA inspection packet");
+});
+
+document.getElementById("fs-add-record-btn").addEventListener("click", () => {
+  alert("In production, this opens a record-creation form. The prototype seeds with realistic historical data so you can see how the dashboard behaves with content.");
+});
+
+/* ========================================================================
+   WORKER MOBILE SIGN-IN KIOSK
+   ====================================================================== */
+STORAGE_KEYS.shiftSignins = "agops_shiftsignins_v1";
+let shiftSignins = load(STORAGE_KEYS.shiftSignins, null);
+
+function seedShiftSigninsIfEmpty() {
+  if (shiftSignins) return;
+  shiftSignins = [];
+  const recentDates = [0, 1, 2, 3, 4];
+  recentDates.forEach(daysAgo => {
+    workers.slice(0, 4).forEach(w => {
+      // 80% chance worker signed in that day
+      if (Math.random() < 0.8) {
+        const hour = 6 + Math.floor(Math.random() * 2);
+        const min = String(Math.floor(Math.random() * 60)).padStart(2, "0");
+        const fields = w.role.includes("Produce") ? ["Field F", "Field H"] :
+                       w.role.includes("Sprayer") ? ["Field B", "Field C"] :
+                       w.role.includes("Operator") ? ["Field A", "Field D"] :
+                       ["Field G"];
+        shiftSignins.push({
+          id: uid(),
+          timestamp: dateAgo(daysAgo) + "T" + String(hour).padStart(2, "0") + ":" + min + ":00",
+          workerId: w.id,
+          workerName: w.name,
+          attestation: {
+            handwashed: true, healthy: true, cleanClothing: true,
+            noJewelry: true, woundsCovered: true
+          },
+          fields: fields.slice(0, 1 + Math.floor(Math.random() * 2)),
+          notes: ""
+        });
+      }
+    });
+  });
+  shiftSignins.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+  save(STORAGE_KEYS.shiftSignins, shiftSignins);
+}
+seedShiftSigninsIfEmpty();
+
+const ATTESTATION_ITEMS = [
+  { key: "handwashed",     main: "I washed my hands",            sub: "After restroom, eating, smoking, or touching anything dirty" },
+  { key: "healthy",        main: "I'm healthy and free of symptoms", sub: "No diarrhea, vomiting, jaundice, sore throat with fever, or open infected wounds" },
+  { key: "cleanClothing",  main: "I have clean outer clothing",  sub: "And hair is restrained if working in pack-house or harvest" },
+  { key: "noJewelry",      main: "I removed loose jewelry",      sub: "Rings, bracelets, dangly earrings — anything that could fall into product" },
+  { key: "woundsCovered",  main: "Any cuts or wounds are covered", sub: "Bandages plus a glove if on hands" }
+];
+
+let signinState = { step: "pickWorker", workerId: null, attestation: {}, fields: [] };
+
+function openSigninKiosk() {
+  signinState = { step: "pickWorker", workerId: null, attestation: {}, fields: [] };
+  document.getElementById("signin-modal").classList.add("show");
+  renderSigninStep();
+  setSigninTime();
+  if (window._signinTimeInterval) clearInterval(window._signinTimeInterval);
+  window._signinTimeInterval = setInterval(setSigninTime, 30000);
+}
+function setSigninTime() {
+  const t = document.getElementById("signin-time");
+  if (t) t.textContent = new Date().toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+function closeSigninKiosk() {
+  document.getElementById("signin-modal").classList.remove("show");
+  if (window._signinTimeInterval) { clearInterval(window._signinTimeInterval); window._signinTimeInterval = null; }
+}
+
+function renderSigninStep() {
+  const body = document.getElementById("signin-body");
+  if (signinState.step === "pickWorker") {
+    const today = new Date().toISOString().slice(0, 10);
+    const todaySignins = shiftSignins.filter(s => s.timestamp.startsWith(today));
+    const signedInIds = new Set(todaySignins.map(s => s.workerId));
+    body.innerHTML = `
+      <h3>Who's signing in?</h3>
+      <p class="muted">Tap your name to start your shift.</p>
+      ${workers.map(w => {
+        const initials = w.name.split(" ").map(n => n[0]).join("").slice(0, 2);
+        const signedIn = signedInIds.has(w.id);
+        return `
+          <button class="signin-worker-btn" data-worker="${w.id}" ${signedIn ? "style=\"opacity:0.55\"" : ""}>
+            <div class="signin-avatar">${initials}</div>
+            <div style="flex:1">
+              <div>${w.name}</div>
+              <div class="role">${w.role}</div>
+            </div>
+            ${signedIn ? `<span class="badge-fs fs-ok" style="margin-top:0">SIGNED IN</span>` : ""}
+          </button>
+        `;
+      }).join("")}
+      <div class="signin-recent">
+        <div style="font-weight:600;margin-bottom:6px">Today's sign-ins (${todaySignins.length})</div>
+        ${todaySignins.length === 0 ? "No sign-ins yet today" : todaySignins.map(s => `
+          <div class="signin-recent-row">
+            <span>${s.workerName}</span>
+            <span>${s.timestamp.slice(11, 16)}</span>
+          </div>
+        `).join("")}
+      </div>
+    `;
+    body.querySelectorAll("[data-worker]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        signinState.workerId = btn.dataset.worker;
+        signinState.attestation = {};
+        signinState.step = "attest";
+        renderSigninStep();
+      });
+    });
+  }
+  else if (signinState.step === "attest") {
+    const w = workers.find(x => x.id === signinState.workerId);
+    body.innerHTML = `
+      <button class="signin-back" id="signin-back">← Back</button>
+      <h3>Hi ${w.name.split(" ").slice(-1)[0] === w.name.split(" ")[0] ? w.name : w.name}, quick health & hygiene check</h3>
+      <p class="muted">Tap each item to confirm. All five required by FSMA Subpart D.</p>
+      ${ATTESTATION_ITEMS.map(item => {
+        const checked = signinState.attestation[item.key];
+        return `
+          <div class="attest-item ${checked ? "checked" : ""}" data-key="${item.key}">
+            <div class="attest-checkbox">${checked ? "✓" : ""}</div>
+            <div style="flex:1">
+              <div class="lbl-main">${item.main}</div>
+              <div class="lbl-sub">${item.sub}</div>
+            </div>
+          </div>
+        `;
+      }).join("")}
+      <button class="signin-big-btn" id="signin-next" ${ATTESTATION_ITEMS.every(i => signinState.attestation[i.key]) ? "" : "disabled"}>
+        Continue →
+      </button>
+    `;
+    body.querySelectorAll("[data-key]").forEach(item => {
+      item.addEventListener("click", () => {
+        const key = item.dataset.key;
+        signinState.attestation[key] = !signinState.attestation[key];
+        renderSigninStep();
+      });
+    });
+    document.getElementById("signin-back").addEventListener("click", () => {
+      signinState.step = "pickWorker";
+      renderSigninStep();
+    });
+    document.getElementById("signin-next").addEventListener("click", () => {
+      if (ATTESTATION_ITEMS.every(i => signinState.attestation[i.key])) {
+        signinState.step = "fields";
+        renderSigninStep();
+      }
+    });
+  }
+  else if (signinState.step === "fields") {
+    body.innerHTML = `
+      <button class="signin-back" id="signin-back">← Back</button>
+      <h3>Where will you be working?</h3>
+      <p class="muted">Tap any field(s) — used for traceability if a recall happens.</p>
+      <div style="margin:12px 0">
+        ${FIELDS.map(f => {
+          const isSel = signinState.fields.includes(f);
+          const fdata = FIELD_MAP_DATA[f];
+          const label = fdata ? `${f} · ${fdata.crop}` : f;
+          return `<button class="field-chip ${isSel ? "selected" : ""}" data-field="${f}">${label}</button>`;
+        }).join("")}
+      </div>
+      <button class="signin-big-btn" id="signin-finish">Sign in for shift</button>
+      <button class="signin-back" id="signin-skip-fields" style="text-align:center;width:100%;margin-top:6px">Skip — no specific field assignment</button>
+    `;
+    body.querySelectorAll("[data-field]").forEach(chip => {
+      chip.addEventListener("click", () => {
+        const f = chip.dataset.field;
+        if (signinState.fields.includes(f)) signinState.fields = signinState.fields.filter(x => x !== f);
+        else signinState.fields.push(f);
+        renderSigninStep();
+      });
+    });
+    document.getElementById("signin-back").addEventListener("click", () => {
+      signinState.step = "attest";
+      renderSigninStep();
+    });
+    document.getElementById("signin-finish").addEventListener("click", () => completeSignin());
+    document.getElementById("signin-skip-fields").addEventListener("click", () => {
+      signinState.fields = [];
+      completeSignin();
+    });
+  }
+  else if (signinState.step === "done") {
+    const w = workers.find(x => x.id === signinState.workerId);
+    body.innerHTML = `
+      <div class="signin-success">
+        <div class="check">✓</div>
+        <h3>Signed in!</h3>
+        <p class="muted">Have a safe shift, ${w.name}.</p>
+        <p class="muted" style="font-size:12px">Recorded ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}${signinState.fields.length ? " · " + signinState.fields.join(", ") : ""}</p>
+        <button class="signin-big-btn" id="signin-next-worker" style="margin-top:16px">Sign in another worker</button>
+        <button class="signin-back" id="signin-finish-close" style="text-align:center;width:100%;margin-top:6px">Close kiosk</button>
+      </div>
+    `;
+    document.getElementById("signin-next-worker").addEventListener("click", () => {
+      signinState = { step: "pickWorker", workerId: null, attestation: {}, fields: [] };
+      renderSigninStep();
+    });
+    document.getElementById("signin-finish-close").addEventListener("click", closeSigninKiosk);
+  }
+}
+
+function completeSignin() {
+  const w = workers.find(x => x.id === signinState.workerId);
+  const record = {
+    id: uid(),
+    timestamp: new Date().toISOString(),
+    workerId: w.id, workerName: w.name,
+    attestation: { ...signinState.attestation },
+    fields: [...signinState.fields],
+    notes: ""
+  };
+  shiftSignins.unshift(record);
+  save(STORAGE_KEYS.shiftSignins, shiftSignins);
+  logEvent("system", signinState.fields[0] || "—", `${w.name} signed in for shift${signinState.fields.length ? " on " + signinState.fields.join(", ") : ""}`);
+  signinState.step = "done";
+  renderSigninStep();
+  // Refresh the food-safety dashboard if visible
+  if (document.getElementById("panel-foodsafety").classList.contains("active")) renderFoodSafety();
+}
+
+document.getElementById("signin-close").addEventListener("click", closeSigninKiosk);
+document.getElementById("fs-signin-kiosk-btn").addEventListener("click", openSigninKiosk);
+
+// Extend renderFoodSafety: add a 6th status tile + "Shift sign-ins" sub-tab
+const _origFsCompliance = fsComplianceStatus;
+fsComplianceStatus = function() {
+  const base = _origFsCompliance();
+  const today = new Date().toISOString().slice(0, 10);
+  const todaySignins = shiftSignins.filter(s => s.timestamp.startsWith(today));
+  const expectedToday = workers.length;
+  const level = todaySignins.length >= Math.min(2, expectedToday) ? "ok" : todaySignins.length === 0 ? "warn" : "warn";
+  base.signins = { level, today: todaySignins.length, expected: expectedToday };
+  return base;
+};
+
+const _origRenderFoodSafety = renderFoodSafety;
+renderFoodSafety = function() {
+  _origRenderFoodSafety();
+  // Append signin tile to the status grid
+  const grid = document.getElementById("fs-status-grid");
+  const status = fsComplianceStatus();
+  const s = status.signins;
+  const tile = document.createElement("div");
+  tile.className = "fs-status" + (s.level === "ok" ? "" : " " + s.level);
+  tile.innerHTML = `
+    <div class="area">Today's sign-ins</div>
+    <div class="state">${s.today} / ${s.expected}</div>
+    <div class="detail">Workers checked in today</div>
+    <span class="badge-fs ${s.level === "ok" ? "fs-ok" : "fs-warn"}">${s.level === "ok" ? "OK" : "REVIEW"}</span>
+  `;
+  grid.appendChild(tile);
+
+  // If signins sub-tab is active, render it
+  if (activeFsTab === "signins") {
+    document.getElementById("fs-content").innerHTML = renderFsSignins();
+  }
+};
+
+function renderFsSignins() {
+  const list = shiftSignins.slice(0, 80);
+  if (list.length === 0) {
+    return `<div class="hist-section"><div style="color:var(--muted)">No sign-ins yet. Open the kiosk to record one.</div></div>`;
+  }
+  return `<div class="hist-section">
+    <h4>Shift sign-ins (${shiftSignins.length}) · FSMA Subpart D worker hygiene attestation</h4>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:10px">Each sign-in captures the worker's attestation that they're healthy, hands washed, clothing clean, no loose jewelry, and any wounds covered.</div>` +
+    list.map(s => {
+      const allChecked = Object.values(s.attestation).every(v => v);
+      return `
+        <div class="hist-row" style="grid-template-columns: 100px 1fr 200px">
+          <div class="hist-date">${s.timestamp.slice(0, 10)}<br><span style="font-size:11px">${s.timestamp.slice(11, 16)}</span></div>
+          <div>
+            <div><strong>${s.workerName}</strong> ${allChecked ? `<span class="badge-fs fs-ok">ATTESTED</span>` : `<span class="badge-fs fs-bad">INCOMPLETE</span>`}</div>
+            <div style="color:var(--muted);font-size:12px;margin-top:2px">
+              Hands ${s.attestation.handwashed ? "✓" : "✗"} ·
+              Healthy ${s.attestation.healthy ? "✓" : "✗"} ·
+              Clothing ${s.attestation.cleanClothing ? "✓" : "✗"} ·
+              Jewelry ${s.attestation.noJewelry ? "✓" : "✗"} ·
+              Wounds ${s.attestation.woundsCovered ? "✓" : "✗"}
+            </div>
+            ${s.fields && s.fields.length ? `<div style="color:var(--muted);font-size:12px;margin-top:2px">Fields: ${s.fields.join(", ")}</div>` : ""}
+          </div>
+          <div></div>
+        </div>
+      `;
+    }).join("") + `</div>`;
+}
+
+// Re-seed signins on reset
+const _resetBtn = document.getElementById("reset-data-btn");
+if (_resetBtn) {
+  _resetBtn.addEventListener("click", () => {
+    [STORAGE_KEYS.workers, STORAGE_KEYS.waterTests, STORAGE_KEYS.coolerLogs,
+     STORAGE_KEYS.sanitationLogs, STORAGE_KEYS.preHarvestChecks, STORAGE_KEYS.shiftSignins].forEach(k => localStorage.removeItem(k));
+  });
+}
+
+/* ========================================================================
+   INIT
+   ====================================================================== */
+populateFieldFilter();
+renderTasks();
+renderWeather();
+renderFleet();
+renderQB();
+renderMaps();
+renderMarkets();
+renderFoodSafety();
+logSyncEntry("·", "AgOps dashboard loaded. Connect integrations to enable live data.");
+</script>
+</body>
+</html>
